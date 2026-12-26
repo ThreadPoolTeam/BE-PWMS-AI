@@ -1,0 +1,15 @@
+<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UserSecretsId>pwms-apphost-dev</UserSecretsId>
+    <!-- The optional Aspire CLI is not required to run this project. -->
+    <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Pwms.Api/Pwms.Api.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Aspire 13.6.5 brings in 18.1.0, which has GHSA-r5w3-c3gf-w53h. Remove once Aspire uses 18.1.2 or later. -->
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,22 @@
+<Solution>
+  <Folder Name="/Modules/">
+    <Project Path="Modules/AiAssistant/AiAssistant.csproj" />
+    <Project Path="Modules/Audit/Audit.csproj" />
+    <Project Path="Modules/Authentication/Authentication.csproj" />
+    <Project Path="Modules/Contracts/Contracts.csproj" />
+    <Project Path="Modules/Inventory/Inventory.csproj" />
+    <Project Path="Modules/Layout/Layout.csproj" />
+    <Project Path="Modules/MasterData/MasterData.csproj" />
+    <Project Path="Modules/Notifications/Notifications.csproj" />
+    <Project Path="Modules/Placement/Placement.csproj" />
+    <Project Path="Modules/Reporting/Reporting.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/Pwms.Architecture.Tests/Pwms.Architecture.Tests.csproj" />
+    <Project Path="Tests/Pwms.Integration.Tests/Pwms.Integration.Tests.csproj" />
+  </Folder>
+  <Project Path="BuildingBlocks/BuildingBlocks.csproj" />
+  <Project Path="Pwms.Api/Pwms.Api.csproj" />
+  <Project Path="Pwms.AppHost/Pwms.AppHost.csproj" />
+  <Project Path="Pwms.Persistence/Pwms.Persistence.csproj" />
+</Solution>
