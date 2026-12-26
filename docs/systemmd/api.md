@@ -29,14 +29,21 @@
 | Chưa đăng nhập, thiếu quyền | 401, 403 |
 | Không tìm thấy dữ liệu hoặc route | 404 |
 | Sai phương thức HTTP | 405 |
-| Phiên bản cũ, thông tin định danh trùng hoặc xung đột nghiệp vụ | 409 |
+| Không có định dạng phản hồi phù hợp | 406 `NOT_ACCEPTABLE` |
+| Yêu cầu quá thời gian chờ | 408 `REQUEST_TIMEOUT` |
+| Phiên bản cũ, thông tin định danh trùng, xung đột nghiệp vụ, xung đột cập nhật EF Core hoặc giao dịch PostgreSQL bị xung đột | 409 |
 | Tệp hoặc request vượt kích thước | 413 |
 | Định dạng request hoặc tệp không được hỗ trợ | 415 |
 | Dữ liệu không hợp lệ hoặc vượt giới hạn nghiệp vụ | 422 |
 | Quá giới hạn tần suất, có `Retry-After` | 429 |
 | Lỗi hệ thống | 500 |
+| Phản hồi từ dịch vụ phụ thuộc không hợp lệ | 502 `BAD_GATEWAY` |
+| Dịch vụ tạm thời không sẵn sàng, gồm mất kết nối hoặc hết thời gian chờ PostgreSQL | 503 `SERVICE_UNAVAILABLE` |
+| Dịch vụ phụ thuộc quá thời gian chờ | 504 `GATEWAY_TIMEOUT` |
 
 Lỗi theo RFC 9457, có `title`, `status`, `code`, `traceId` và `errors` là đối tượng ánh xạ tên trường sang danh sách câu tiếng Việt. Các hằng mã lỗi dùng chung nằm trong `BuildingBlocks`. Mỗi module khai báo mã nghiệp vụ của mình trong một tệp. FE xử lý theo `code` và tên trường. Import thêm `rowErrors` với `row`, `column`, `code`, `message`.
+
+Lỗi 5xx ghi kiểu exception, stack trace, SQLSTATE và tên constraint nếu PostgreSQL cung cấp. Log và phản hồi dùng cùng trace ID. Nội dung exception và dữ liệu đầu vào không được đưa vào log.
 
 Đổi hoặc bỏ field, route, `code` đang dùng thì báo người làm frontend trước. Danh sách phân trang trả `{ items, totalCount, page, pageSize }`, với `pageSize` từ 1 đến 200. Nhật ký tra cứu tối đa 366 ngày mỗi yêu cầu và xuất tối đa 10.000 dòng. Thống kê ngày dùng múi giờ Việt Nam.
 
