@@ -1,0 +1,47 @@
+using Authentication.Application;
+using Authentication.Domain;
+using Authentication.Infrastructure.Configurations;
+using Microsoft.EntityFrameworkCore;
+
+namespace Authentication.Infrastructure;
+
+internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries queries)
+{
+    public IQueryable<UserView> Views(IQueryable<User> source) =>
+        from user in source.AsNoTracking()
+        join invitation in db.Invitations.AsNoTracking() on user.Id equals invitation.UserId into invitations
+        from invitation in invitations.DefaultIfEmpty()
+        select new UserView(user.Id, user.UserName!, user.Email!, user.EmployeeCode, user.FullName,
+            user.Department, user.PhoneNumber, user.AvatarKey != null, user.IsActive, user.MustChangePassword,
+            user.LockoutEnd, user.DeactivationReason, user.Version, user.CreatedAt, user.UpdatedAt,
+            (from membership in db.UserRoles
+             join role in db.Roles on membership.RoleId equals role.Id
+             where membership.UserId == user.Id
+             orderby role.Code
+             select new AssignedRole(role.Id, role.Code, role.Name!, role.IsActive)).ToArray(),
+            user.EmailConfirmed, invitation == null ? null : invitation.Status);
+
+    public Task<UserView> Get(Guid id, CancellationToken ct) => Get(Views(db.Users.Where(u => u.Id == id)), ct);
+
+    private static async Task<UserView> Get(IQueryable<UserView> source, CancellationToken ct) =>
+        await source.SingleOrDefaultAsync(ct) ?? throw Errors.NotFound();
+
+    public User New(string userName, string email, string employeeCode, string fullName, string department,
+        string? phoneNumber, bool isActive, DateTimeOffset now)
+    {
+        var user = new User { Id = Guid.CreateVersion7(), UserName = userName.Trim(),
+            NormalizedUserName = queries.NormalizeName(userName), EmployeeCode = employeeCode.Trim(),
+            NormalizedEmployeeCode = queries.NormalizeName(employeeCode), FullName = fullName.Trim(),
+            Department = department.Trim(), Email = email.Trim(), NormalizedEmail = queries.NormalizeEmail(email),
+            PhoneNumber = RequestRules.Optional(phoneNumber), PasswordHash = string.Empty, IsActive = isActive,
+            CreatedAt = now, UpdatedAt = now };
+        db.Users.Add(user);
+        return user;
+    }
+
+    public static object Snapshot(User user) => new
+    {
+        user.EmployeeCode, user.UserName, user.FullName, user.Department, user.IsActive, user.MustChangePassword,
+        user.EmailConfirmed, user.Version, user.LockoutEnd, hasAvatar = user.AvatarKey != null,
+    };
+}
