@@ -1,32 +1,55 @@
 # API
 
 - Route bắt đầu bằng `/api/v1/`, danh từ số nhiều, kebab-case.
-- Controller chỉ nhận request, gọi handler và trả kết quả. Không chứa nghiệp vụ, không trả entity ra ngoài.
-- Validate bằng FluentValidation trong thư mục use case.
-- Quyền kiểm ở backend cho mọi endpoint, gồm cả phạm vi kho của người dùng.
+- Controller nhận request, gọi handler và trả kết quả. Không trả entity ra ngoài.
+- Request có body hoặc form phải có FluentValidation validator. Đăng ký module bằng `AddModuleValidators`. Filter chung trong `BuildingBlocks` chạy validator trước handler. Validator kiểm hình thức, không đọc database. Handler kiểm quyền, trạng thái và ràng buộc dữ liệu trong transaction.
+- Chuỗi nhập thông thường được cắt khoảng trắng ở biên. Giữ nguyên `password`, `currentPassword`, `newPassword` và `confirmPassword`.
+- Quyền kiểm ở backend cho mọi endpoint. Khai báo endpoint công khai hoặc policy tương ứng. Cần kiểm phạm vi kho khi endpoint dùng dữ liệu kho.
 - Mọi endpoint hiện trong Scalar với `ProducesResponseType` cho kết quả và lỗi. Không viết XML comment trên controller.
 
 ## Đăng nhập và bảo mật
 
-- Dùng cookie phiên, không dùng JWT. Request ghi dữ liệu phải có header `X-CSRF-TOKEN`.
-- Lấy người dùng từ phiên, không nhận `userId` của người thao tác từ request.
-- Đăng nhập sai luôn trả cùng một lỗi, không cho biết tài khoản có tồn tại hay không.
-- Không trả chi tiết exception ra ngoài.
+- `__Host-pwms` là cookie truy cập HttpOnly, Secure, SameSite=Lax, Path=/, với hạn 15 phút. Quyền, trạng thái tài khoản và phiên được đọc lại từ database ở mỗi request. Cookie `__Secure-pwms-refresh` có SameSite=Strict và Path=/api/v1/auth.
+- Request ghi có header `X-CSRF-TOKEN`. Lấy `{ requestToken }` từ `GET /api/v1/auth/antiforgery`. Lấy lại CSRF token sau đăng nhập, đăng xuất, refresh và khi cookie truy cập đã hết hạn trước khi gọi refresh.
+- `POST /auth/refresh` xoay refresh token. Mã `REFRESH_ALREADY_ROTATED` chỉ áp dụng trong 10 giây cho token liền trước token hiện hành. Dùng lại token đã xoay ngoài trường hợp đó sẽ thu hồi phiên.
+- Lấy người thực hiện từ phiên. Tên đăng nhập hoặc mật khẩu sai, tài khoản bị khóa đăng nhập hoặc ngưng hoạt động cùng trả `INVALID_CREDENTIALS`.
+- Khóa tạm khi đăng nhập áp dụng cho lần đăng nhập mới. Năm lần nhập sai mật khẩu hiện tại trong 15 phút khi tự đổi mật khẩu sẽ thu hồi phiên đã thực hiện thao tác.
+- Tài khoản mới cần xác thực email bằng OTP trước khi đổi mật khẩu tạm. Mật khẩu tạm qua thư mời hoặc cấp lại có hạn đăng nhập 72 giờ. Mật khẩu tạm từ lệnh `create-admin` dùng đến khi đổi.
+- `POST /auth/forgot-password` luôn trả 204 cho yêu cầu có JSON hợp lệ. Bước xác thực OTP cấp reset token dùng một lần trong 10 phút. OTP dùng 6 chữ số, hạn 10 phút, sai 5 lần thì mã bị hủy, tối đa một mã mỗi phút và 5 mã mỗi giờ cho từng mục đích. OTP không chia sẻ giữa xác thực email và quên mật khẩu.
+- Tệp dùng `multipart/form-data` với trường `file`. Dung lượng tệp tối đa 2 MB. Import cho phép tối đa 500 người và 20 MB sau giải nén, với nhiều mã vai trò cách nhau bằng dấu `;`. `dryRun` mặc định là `true`.
 
 ## Mã trả về
 
 | Trường hợp | Mã |
 |---|---|
-| Đọc, sửa thành công | 200 |
-| Tạo mới | 201 |
-| Không có nội dung trả về | 204 |
+| Đọc, sửa hoặc xem trước thành công có dữ liệu | 200 |
+| Tạo người dùng, nhân bản vai trò hoặc ghi lần import | 201 |
+| Thao tác thành công không có dữ liệu trả về | 204 |
+| JSON hỏng, sai kiểu hoặc thiếu dữ liệu tương ứng với kiểu request | 400 |
 | Chưa đăng nhập, thiếu quyền | 401, 403 |
-| Không tìm thấy | 404 |
-| Xung đột dữ liệu, ví dụ ô đã có người giữ | 409 |
-| Dữ liệu nhập sai | 422 |
+| Không tìm thấy dữ liệu hoặc route | 404 |
+| Sai phương thức HTTP | 405 |
+| Phiên bản cũ, thông tin định danh trùng hoặc xung đột nghiệp vụ | 409 |
+| Tệp hoặc request vượt kích thước | 413 |
+| Định dạng request hoặc tệp không được hỗ trợ | 415 |
+| Dữ liệu không hợp lệ hoặc vượt giới hạn nghiệp vụ | 422 |
+| Quá giới hạn tần suất, có `Retry-After` | 429 |
+| Lỗi hệ thống | 500 |
 
-Lỗi theo RFC 9457, luôn có `code` và `traceId`. Lỗi nghiệp vụ ném `AppException` với `code` cố định, vì frontend dựa vào `code`, không dựa vào câu chữ.
+Lỗi theo RFC 9457, có `title`, `status`, `code`, `traceId` và `errors` là đối tượng ánh xạ tên trường sang danh sách câu tiếng Việt. Các hằng mã lỗi dùng chung nằm trong `BuildingBlocks`. Mỗi module khai báo mã nghiệp vụ của mình trong một tệp. FE xử lý theo `code` và tên trường. Import thêm `rowErrors` với `row`, `column`, `code`, `message`.
 
-Đổi hoặc bỏ field, route, `code` đang dùng thì báo người làm frontend trước.
+Đổi hoặc bỏ field, route, `code` đang dùng thì báo người làm frontend trước. Danh sách phân trang trả `{ items, totalCount, page, pageSize }`, với `pageSize` từ 1 đến 200. Nhật ký tra cứu tối đa 366 ngày mỗi yêu cầu và xuất tối đa 10.000 dòng. Thống kê ngày dùng múi giờ Việt Nam.
 
-Danh sách có phân trang trả `{ items, totalCount, page, pageSize }`.
+## Cấu hình bảo mật
+
+`PUT /security-settings` nhận `{ version, value, reason }`. `reason` bắt buộc, tối đa 500 ký tự. Khôi phục bản cũ tạo phiên bản mới. Chính sách mật khẩu áp dụng ở lần đổi/đặt tiếp theo. Cửa sổ khóa áp dụng ở lần đăng nhập tiếp theo. Hạn nhàn rỗi áp dụng ở lần tạo hoặc xoay refresh token tiếp theo. Hạn tuyệt đối được cố định khi tạo phiên.
+
+| Trường của `value` | Mặc định | Khoảng |
+|---|---:|---:|
+| `passwordMinLength` | 10 | 10–128 ký tự |
+| `passwordHistoryCount` | 3 | 3–12 mật khẩu gần nhất |
+| `failedLoginLimit` | 5 | 1–5 lần |
+| `failedLoginWindowMinutes` | 15 | 15–60 phút |
+| `lockoutMinutes` | 15 | 15–60 phút |
+| `sessionIdleMinutes` | 30 | 1–30 phút |
+| `sessionMaxHours` | 12 | 1–12 giờ |
