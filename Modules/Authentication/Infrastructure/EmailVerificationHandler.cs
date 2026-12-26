@@ -13,13 +13,19 @@ internal sealed class EmailVerificationHandler(IdentityDbContext db, IdentityQue
     IUnitOfWork unit, OtpCodes codes, Passwords passwords, IdentityAudit audit, TimeProvider clock)
     : ISendEmailVerification, IConfirmEmailVerification, IVerifyPasswordResetOtp
 {
-    public Task Execute(OperationContext actor, CancellationToken ct) =>
-        unit.ExecuteAsync(async token =>
+    public async Task Execute(OperationContext actor, CancellationToken ct)
+    {
+        var retryAfter = await unit.ExecuteAsync(async token =>
         {
             var user = await queries.RequireActor(actor, clock.GetUtcNow(), token);
-            if (!user.EmailConfirmed) await codes.QueueVerification(user.Id, actor, token);
-            return true;
+            return user.EmailConfirmed ? null : await codes.QueueVerification(user.Id, actor, token);
         }, ct);
+        if (retryAfter is { } seconds)
+            throw new BuildingBlocks.Exceptions.AppException(429, ApiCodes.TooManyRequests, "Vui lòng chờ trước khi gửi lại mã")
+            {
+                RetryAfterSeconds = seconds
+            };
+    }
 
     public async Task Execute(ConfirmEmailVerificationRequest request, OperationContext actor, CancellationToken ct)
     {

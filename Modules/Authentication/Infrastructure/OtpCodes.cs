@@ -18,29 +18,30 @@ internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider pro
     public const string VerificationRequested = "EMAIL_VERIFICATION_REQUESTED";
     private readonly IDataProtector _protector = protection.CreateProtector("PWMS.EmailOtp.v1");
 
-    public async Task QueueVerification(Guid userId, OperationContext actor, CancellationToken ct)
+    public async Task<int?> QueueVerification(Guid userId, OperationContext actor, CancellationToken ct)
     {
-        var since = clock.GetUtcNow().AddSeconds(-60);
-        if (await db.Otps.AnyAsync(x => x.UserId == userId && x.Purpose == VerifyEmail && x.CreatedAt > since, ct))
-            return;
-
+        var now = clock.GetUtcNow();
+        var nextIssue = await NextIssue(userId, VerifyEmail, now, ct);
+        var since = now.AddSeconds(-60);
         var id = userId.ToString();
-        var alreadyQueued = await db.Database.SqlQuery<int>($"""
-            SELECT 1 AS "Value" FROM infra.outbox
+        var queuedAt = await db.Database.SqlQuery<DateTimeOffset?>($"""
+            SELECT created_at AS "Value" FROM infra.outbox
             WHERE destination = 'MAIL' AND event_type = {VerificationRequested}
                 AND created_at > {since} AND payload->>'userId' = {id}
-            """).AnyAsync(ct);
-        if (alreadyQueued) return;
+            ORDER BY created_at DESC LIMIT 1
+            """).FirstOrDefaultAsync(ct);
+
+        if (queuedAt?.AddSeconds(60) is { } nextQueue && nextQueue > nextIssue) nextIssue = nextQueue;
+        if (nextIssue > now) return (int)Math.Ceiling((nextIssue - now).TotalSeconds);
 
         await outbox.AddAsync(Guid.CreateVersion7(), OutboxDestination.Mail, VerificationRequested,
             new UserMailRequest(userId, actor.TraceId), ct);
+        return null;
     }
+
     public async Task<string?> Issue(User user, string purpose, DateTimeOffset now, CancellationToken ct)
     {
-        var recent = await db.Otps.AsNoTracking().Where(x =>
-                x.UserId == user.Id && x.Purpose == purpose && x.CreatedAt > now.AddHours(-1))
-            .OrderByDescending(x => x.CreatedAt).Select(x => x.CreatedAt).Take(5).ToArrayAsync(ct);
-        if (recent.Length >= 5 || (recent.Length > 0 && recent[0] > now.AddSeconds(-60))) return null;
+        if (await NextIssue(user.Id, purpose, now, ct) > now) return null;
 
         await Invalidate(user.Id, now, ct, purpose);
         var code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
@@ -70,6 +71,17 @@ internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider pro
     public Task Invalidate(Guid userId, DateTimeOffset now, CancellationToken ct, string? purpose = null) =>
         db.Otps.Where(x => x.UserId == userId && x.InvalidatedAt == null && (purpose == null || x.Purpose == purpose))
             .ExecuteUpdateAsync(p => p.SetProperty(x => x.InvalidatedAt, now), ct);
+
+    private async Task<DateTimeOffset> NextIssue(Guid userId, string purpose, DateTimeOffset now, CancellationToken ct)
+    {
+        var recent = await db.Otps.AsNoTracking().Where(x =>
+                x.UserId == userId && x.Purpose == purpose && x.CreatedAt > now.AddHours(-1))
+            .OrderByDescending(x => x.CreatedAt).Select(x => x.CreatedAt).Take(5).ToArrayAsync(ct);
+        if (recent.Length == 0) return now;
+        var cooldownEnds = recent[0].AddSeconds(60);
+        var hourlyLimitEnds = recent.Length == 5 ? recent[^1].AddHours(1) : now;
+        return cooldownEnds > hourlyLimitEnds ? cooldownEnds : hourlyLimitEnds;
+    }
 
     public static bool InvitationExpired(User user, DateTimeOffset now) =>
         user.ActivatedAt is null && user.MustChangePassword &&

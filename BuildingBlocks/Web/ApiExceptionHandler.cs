@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using BuildingBlocks.Exceptions;
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
@@ -40,7 +41,10 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problems, ILogger
         }
 
         if (problem.Status == 429 && !context.Response.Headers.ContainsKey("Retry-After"))
-            context.Response.Headers.RetryAfter = "60";
+        {
+            var retryAfter = (exception as AppException)?.RetryAfterSeconds ?? 60;
+            context.Response.Headers.RetryAfter = retryAfter.ToString(CultureInfo.InvariantCulture);
+        }
 
         context.Response.StatusCode = problem.Status!.Value;
         return await problems.TryWriteAsync(new ProblemDetailsContext { HttpContext = context, ProblemDetails = problem });
