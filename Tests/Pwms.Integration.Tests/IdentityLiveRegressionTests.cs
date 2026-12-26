@@ -10,8 +10,9 @@ public sealed class IdentityLiveRegressionTests(PostgresFixture postgres) : ICla
         await using var api = await postgres.IsolatedApi();
         await api.SeedUser("staff", "WAREHOUSE_STAFF");
         await api.Sql("""
-            UPDATE iam.settings SET value_json=jsonb_set(value_json, '{passwordMinLength}', '20')
-            WHERE key='security'
+            INSERT INTO iam.settings (key,version,value_json,reason,changed_at)
+            SELECT key,2,jsonb_set(value_json,'{passwordMinLength}','20'),'test',now()
+            FROM iam.settings WHERE key='security' AND version=1
             """);
         using var browser = api.Browser();
         Assert.Equal(HttpStatusCode.OK, (await browser.Login("staff")).StatusCode);
@@ -60,7 +61,9 @@ public sealed class IdentityLiveRegressionTests(PostgresFixture postgres) : ICla
         await api.SeedUser("admin", "SYSTEM_ADMIN");
         var staff = await api.SeedUser("staff", "WAREHOUSE_STAFF");
         await api.Sql("""
-            UPDATE iam.settings SET value_json = jsonb_set(value_json, '{passwordMinLength}', '20') WHERE key='security'
+            INSERT INTO iam.settings (key,version,value_json,reason,changed_at)
+            SELECT key,2,jsonb_set(value_json,'{passwordMinLength}','20'),'test',now()
+            FROM iam.settings WHERE key='security' AND version=1
             """);
         using var admin = api.Browser();
         Assert.Equal(HttpStatusCode.OK, (await admin.Login("admin")).StatusCode);

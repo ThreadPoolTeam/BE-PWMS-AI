@@ -35,8 +35,6 @@ internal class AuditFilterValidator<T> : AbstractValidator<T> where T : AuditFil
     {
         RuleFor(q => q.Action).Must(ValidCode).WithMessage("Hành động không hợp lệ");
         RuleFor(q => q.TargetType).Must(ValidCode).WithMessage("Loại đối tượng không hợp lệ");
-        RuleFor(q => q.From).Must((q, from) => from is null || q.To is null ||
-            (q.To > from && q.To - from <= TimeSpan.FromDays(366))).WithMessage("Khoảng thời gian phải từ 1 đến 366 ngày");
     }
 
     private static bool ValidCode(string? input) =>

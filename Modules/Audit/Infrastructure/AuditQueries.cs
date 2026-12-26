@@ -81,6 +81,8 @@ internal sealed class AuditQueries(AuditDbContext db, TimeProvider clock, IUnitO
     private IOrderedQueryable<AuditEvent> Filter(AuditFilter filter)
     {
         var to = filter.To?.ToUniversalTime() ?? clock.GetUtcNow();
+        if (filter.From is null && to < DateTimeOffset.MinValue.AddDays(30))
+            throw new AppException(422, AuditCodes.Range, "Khoảng thời gian không hợp lệ hoặc vượt quá 366 ngày");
         var from = filter.From?.ToUniversalTime() ?? to.AddDays(-30);
         if (to <= from || to - from > TimeSpan.FromDays(366))
             throw new AppException(422, AuditCodes.Range, "Khoảng thời gian không hợp lệ hoặc vượt quá 366 ngày");

@@ -14,8 +14,9 @@ internal sealed class ResetPasswordHandler(IdentityDbContext db, IdentityQueries
     public async Task Execute(ResetPasswordRequest request, OperationContext actor, CancellationToken ct)
     {
 
-        if (!Secrets.IsToken(request.ResetToken)) throw Errors.InvalidReset();
-        var hash = Secrets.HashToken(request.ResetToken);
+        var resetToken = request.ResetToken?.Trim();
+        if (!Secrets.IsToken(resetToken)) throw Errors.InvalidReset();
+        var hash = Secrets.HashToken(resetToken!);
         await unit.ExecuteAsync(async token =>
         {
             var owner = await db.ResetTokens.AsNoTracking().Where(t => t.Hash == hash)

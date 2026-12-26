@@ -93,7 +93,6 @@ internal sealed class ImportWorkbook(RequestValidator validator)
 
         foreach (var row in sheet.RowsUsed(XLCellsUsedOptions.Contents).Where(r => r.RowNumber() > 1))
         {
-            if (rows.Count == 500) throw Invalid();
             var values = new string[Headers.Length];
             var hasFormula = false;
             for (var index = 0; index < values.Length; index++)
@@ -110,6 +109,7 @@ internal sealed class ImportWorkbook(RequestValidator validator)
             }
 
             if (!hasFormula && values.All(string.IsNullOrWhiteSpace)) continue;
+            if (rows.Count == 500) throw Invalid();
             rows.Add(new SheetRow(row.RowNumber(), new ImportCandidate(values[0], values[1], values[2],
                 values[3], values[4], values[5], values[6])));
         }

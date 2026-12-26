@@ -9,7 +9,7 @@ internal sealed class ResetPasswordValidator : AbstractValidator<ResetPasswordRe
 {
     public ResetPasswordValidator()
     {
-        RuleFor(r => r.ResetToken).Must(value => value is { Length: 64 })
+        RuleFor(r => r.ResetToken).Must(value => RequestRules.IsOpaqueToken(value?.Trim()))
             .WithMessage("Mã đặt lại mật khẩu không hợp lệ");
         RuleFor(r => r.NewPassword).MaximumLength(SecurityPolicy.PasswordMaxLength)
             .WithMessage("Mật khẩu mới không được vượt quá 128 ký tự");

@@ -18,7 +18,11 @@ public sealed class IdentityAuthorizationTests(PostgresFixture postgres) : IClas
         await using var api = await postgres.IsolatedApi();
         var routes = api.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText?.StartsWith("api/v1/", StringComparison.Ordinal) == true).ToArray();
-        Assert.True(routes.Length >= 40);
+        var declared = routes.SelectMany(route => route.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods
+            .Select(method => new KeyValuePair<(string, string), string>((method, "/" + route.RoutePattern.RawText),
+                route.Metadata.GetMetadata<IAllowAnonymous>() is not null ? IdentityEndpointPolicyMatrix.Anonymous
+                    : route.Metadata.GetOrderedMetadata<IAuthorizeData>().Single().Policy!))).ToDictionary();
+        Assert.Equal(IdentityEndpointPolicyMatrix.Expected.OrderBy(x => x.Key), declared.OrderBy(x => x.Key));
         using var scope = api.Factory.Services.CreateScope();
         foreach (var route in routes)
         {
@@ -48,35 +52,44 @@ public sealed class IdentityAuthorizationTests(PostgresFixture postgres) : IClas
         Assert.Equal(HttpStatusCode.OK, (await browser.Login("matrix")).StatusCode);
         var csrf = await browser.Csrf();
 
-        var routeSource = api.Factory.Services.GetRequiredService<EndpointDataSource>();
-        var endpoints = routeSource.Endpoints.OfType<RouteEndpoint>()
-            .Where(e => e.RoutePattern.RawText?.StartsWith("api/v1/", StringComparison.Ordinal) == true &&
-                        e.Metadata.GetMetadata<IAllowAnonymous>() is null).ToArray();
-        Assert.True(endpoints.Length >= 35);
-
-        foreach (var endpoint in endpoints)
+        foreach (var entry in IdentityEndpointPolicyMatrix.Expected.Where(e => e.Value != IdentityEndpointPolicyMatrix.Anonymous))
         {
-            var policy = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single().Policy;
-            var url = endpoint.RoutePattern.RawText!["api/v1".Length..]
-                .Replace("{id}", id.ToString()).Replace("{revision}", "1");
-            foreach (var method in endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods)
+            var method = entry.Key.Method;
+            var url = entry.Key.Route["/api/v1".Length..].Replace("{id}", id.ToString()).Replace("{revision}", "1");
+            var multipart = url is "/users/import" or "/profile/avatar" && method is "POST" or "PUT";
+            var response = await browser.Request(new HttpMethod(method), url,
+                method is "GET" or "DELETE" ? null : multipart ? new MultipartFormDataContent() : JsonContent.Create(new { }), csrf);
+            if (!admin && entry.Value != Access.SignedIn)
             {
-                var multipart = url is "/users/import" or "/profile/avatar" && method is "POST" or "PUT";
-                var response = await browser.Request(new HttpMethod(method), url,
-                    method == "GET" ? null : multipart ? new MultipartFormDataContent() : JsonContent.Create(new { }), csrf);
-                if (!admin && policy != Access.SignedIn)
-                {
-                    Assert.True(response.StatusCode == HttpStatusCode.Forbidden,
-                        $"{role} {method} {url}: {(int)response.StatusCode}");
-                }
-                else
-                {
-                    Assert.True((int)response.StatusCode is >= 200 and < 500 &&
-                                response.StatusCode is not HttpStatusCode.Unauthorized and not HttpStatusCode.Forbidden,
-                        $"{role} {method} {url}: {(int)response.StatusCode}");
-                }
+                Assert.True(response.StatusCode == HttpStatusCode.Forbidden,
+                    $"{role} {method} {url}: {(int)response.StatusCode}");
+            }
+            else
+            {
+                Assert.True((int)response.StatusCode is >= 200 and < 500 &&
+                            response.StatusCode is not HttpStatusCode.Unauthorized and not HttpStatusCode.Forbidden,
+                    $"{role} {method} {url}: {(int)response.StatusCode}");
             }
         }
+    }
+
+    [Theory]
+    [InlineData("USER_MANAGE", "/users")]
+    [InlineData("ROLE_MANAGE", "/permissions")]
+    [InlineData("CONFIG_MANAGE", "/security-settings")]
+    [InlineData("AUDIT_VIEW", "/audit-events")]
+    public async Task L06_single_permission_grants_only_its_administration_group(string code, string allowed)
+    {
+        await using var api = await postgres.IsolatedApi();
+        await api.SeedUser("staff", "OPERATIONS_STAFF");
+        await api.Sql("""
+            INSERT INTO iam.role_permissions SELECT r.id,p.id FROM iam.roles r CROSS JOIN iam.permissions p
+            WHERE r.code='OPERATIONS_STAFF' AND p.code=@permission
+            """, ("permission", code));
+        using var browser = api.Browser();
+        Assert.Equal(HttpStatusCode.OK, (await browser.Login("staff")).StatusCode);
+        foreach (var path in new[] { "/users", "/permissions", "/security-settings", "/audit-events" })
+            Assert.Equal(path == allowed ? HttpStatusCode.OK : HttpStatusCode.Forbidden, (await browser.Get(path)).StatusCode);
     }
 
     [Fact]

@@ -3,6 +3,8 @@ using Authentication.Application;
 using Authentication.Domain;
 using Authentication.Infrastructure.Configurations;
 using Microsoft.EntityFrameworkCore;
+using BuildingBlocks.Exceptions;
+using FluentValidation;
 using Pwms.Persistence;
 using Authentication.Application.Features.GetSecuritySettings;
 using Authentication.Application.Features.UpdateSecuritySettings;
@@ -12,7 +14,7 @@ using Authentication.Application.Features.RestoreSecurityRevision;
 namespace Authentication.Infrastructure;
 
 internal sealed class SettingsAdministration(IdentityDbContext db, IUnitOfWork unit, IdentityQueries queries,
-    AdminGuard guard, IdentityAudit audit, TimeProvider clock) : IGetSecuritySettings, IUpdateSecuritySettings,
+    AdminGuard guard, IdentityAudit audit, IValidator<SecurityPolicy> validator, TimeProvider clock) : IGetSecuritySettings, IUpdateSecuritySettings,
     IListSecurityRevisions, IRestoreSecurityRevision
 {
     private IQueryable<Setting> Revisions => db.Settings.AsNoTracking().Where(s => s.Key == IdentityQueries.SecurityKey);
@@ -32,8 +34,17 @@ internal sealed class SettingsAdministration(IdentityDbContext db, IUnitOfWork u
 
     public Task<SettingView> Execute(int revision, ReasonedChange request, OperationContext actor, CancellationToken ct) =>
         AddRevision(request.Version, request.Reason, actor, async token =>
-            IdentityQueries.ReadPolicy(await Revisions.SingleOrDefaultAsync(s => s.Version == revision, token)
-                ?? throw Errors.NotFound()), ct, revision);
+        {
+            var previous = await Revisions.SingleOrDefaultAsync(s => s.Version == revision, token) ?? throw Errors.NotFound();
+            SecurityPolicy policy;
+            try { policy = IdentityQueries.ReadPolicy(previous); }
+            catch (JsonException)
+            {
+                throw new AppException(422, ApiCodes.ValidationFailed, "Cấu hình cũ không hợp lệ");
+            }
+            await validator.ValidateAndThrowAsync(policy, token);
+            return policy;
+        }, ct, revision);
 
     private Task<SettingView> AddRevision(int version, string reason, OperationContext actor,
         Func<CancellationToken, Task<SecurityPolicy>> newValue, CancellationToken ct, int? restoredVersion = null) =>

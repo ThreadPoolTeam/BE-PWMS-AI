@@ -170,3 +170,13 @@ CREATE TABLE iam.account_invitations (
 );
 
 CREATE INDEX ix_account_invitations_import_id ON iam.account_invitations (import_id);
+
+CREATE FUNCTION iam.prevent_setting_changes() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'security settings are append-only';
+END;
+$$;
+
+CREATE TRIGGER settings_append_only
+    BEFORE UPDATE OR DELETE OR TRUNCATE ON iam.settings
+    FOR EACH STATEMENT EXECUTE FUNCTION iam.prevent_setting_changes();

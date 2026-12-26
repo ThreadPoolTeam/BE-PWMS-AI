@@ -54,8 +54,8 @@ internal sealed class EmailVerificationHandler(IdentityDbContext db, IdentityQue
     {
         var response = await unit.ExecuteAsync(async token =>
         {
-            var normalized = request.Email is { Length: <= 254 } && !request.Email.Any(char.IsControl)
-                ? queries.NormalizeEmail(request.Email) : string.Empty;
+            var email = request.Email?.Trim();
+            var normalized = RequestRules.IsEmail(email) ? queries.NormalizeEmail(email!) : string.Empty;
             var owner = await db.Users.AsNoTracking().Where(u => u.NormalizedEmail == normalized && u.IsActive)
                 .Select(u => (Guid?)u.Id).SingleOrDefaultAsync(token);
             var user = await queries.LockUser(owner ?? Guid.Empty, token);

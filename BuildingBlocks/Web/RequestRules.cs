@@ -42,6 +42,9 @@ public static class RequestRules
 
     public static IRuleBuilderOptions<T, int> PageSize<T>(this IRuleBuilder<T, int> rule) =>
         rule.InclusiveBetween(1, PagingRequest.MaxPageSize).WithMessage("Kích thước trang không hợp lệ");
+    public static bool IsOpaqueToken(string? value) => value is { Length: 64 } &&
+        value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+
     public static bool IsOtp(string? code) => code is { Length: 6 } && code.All(char.IsAsciiDigit);
 
     public static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
