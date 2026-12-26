@@ -40,7 +40,7 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
             if (invite is null || invite.DeliveryId != job.EventId || invite.Status != AccountInvitation.Pending ||
                 user.ActivatedAt is not null) return null;
 
-            var temporaryPassword = passwords.IssueTemporary(user, await queries.Policy(token), now);
+            var temporaryPassword = passwords.IssueTemporary(user, now);
             invite.ExpiresAt = user.TemporaryPasswordExpiresAt;
             invite.Attempts = job.Attempts;
             user.Touch(now);

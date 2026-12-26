@@ -8,6 +8,7 @@ public static class RequestValidationExtensions
 {
     public static IMvcBuilder AddRequestValidation(this IMvcBuilder builder)
     {
+        ValidatorOptions.Global.LanguageManager = new VietnameseValidationMessages();
         builder.Services.AddScoped<RequestValidator>();
         builder.Services.AddModuleValidators(typeof(RequestValidationExtensions));
         builder.AddMvcOptions(options => options.Filters.Add<RequestValidationFilter>(order: -3100));

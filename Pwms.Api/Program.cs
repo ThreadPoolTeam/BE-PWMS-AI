@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using Audit;
 using Authentication;
 using Authentication.Presentation;
@@ -10,6 +11,12 @@ using Pwms.Persistence;
 using Scalar.AspNetCore;
 
 var createAdmin = args is ["create-admin", ..];
+if (createAdmin)
+{
+    Console.InputEncoding = new UTF8Encoding(false);
+    Console.OutputEncoding = new UTF8Encoding(false);
+}
+
 var builder = WebApplication.CreateBuilder(createAdmin ? args[1..] : args);
 
 builder.Services.AddSingleton(TimeProvider.System);

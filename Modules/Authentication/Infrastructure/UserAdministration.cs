@@ -51,6 +51,7 @@ internal sealed class UserAdministration(IdentityDbContext db, IUnitOfWork unit,
             await guard.CheckRoles(request.RoleIds, grants, token);
             var user = directory.New(request.UserName, request.Email, request.EmployeeCode, request.FullName,
                 request.Department, request.PhoneNumber, request.IsActive, clock.GetUtcNow());
+            await directory.CheckDuplicateIdentifiers(user, token);
             db.UserRoles.AddRange(request.RoleIds.Select(roleId => new UserRole(user.Id, roleId)));
             await db.SaveChangesAsync(token);
             await invitations.Enqueue(user, null, actor, token);
@@ -71,6 +72,7 @@ internal sealed class UserAdministration(IdentityDbContext db, IUnitOfWork unit,
             user.FullName = request.FullName.Trim();
             user.Department = request.Department.Trim();
             user.PhoneNumber = RequestRules.Optional(request.PhoneNumber);
+            await directory.CheckDuplicateIdentifiers(user, token);
             if (!emailChanged) return new { emailChanged };
 
             user.EmailConfirmed = false;
@@ -127,7 +129,7 @@ internal sealed class UserAdministration(IdentityDbContext db, IUnitOfWork unit,
         var view = await Mutate(id, request.Version, actor, "ADMIN_PASSWORD_RESET", request.Reason,
             async (user, _, now, token) =>
             {
-                password = passwords.IssueTemporary(user, await queries.Policy(token), now);
+                password = passwords.IssueTemporary(user, now);
                 await passwords.InvalidateResetTokens(user.Id, now, token);
                 await codes.Invalidate(user.Id, now, token);
                 await invitations.CancelPending(user.Id, token);

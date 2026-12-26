@@ -22,7 +22,7 @@ internal sealed class CreateAdminHandler(IdentityDbContext db, IdentityQueries q
             var user = directory.New(request.UserName, request.Email, request.EmployeeCode, request.FullName,
                 request.Department, null, true, clock.GetUtcNow());
             user.EmailConfirmed = true;
-            var password = passwords.IssueTemporary(user, await queries.Policy(token), user.CreatedAt);
+            var password = passwords.IssueTemporary(user, user.CreatedAt);
             user.TemporaryPasswordExpiresAt = null;
             db.UserRoles.Add(new UserRole(user.Id, systemRole.Id));
             await db.SaveChangesAsync(token);

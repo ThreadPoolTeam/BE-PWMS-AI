@@ -39,6 +39,23 @@ internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries querie
         return user;
     }
 
+    public async Task CheckDuplicateIdentifiers(User user, CancellationToken ct)
+    {
+        var matching = await db.Users.AsNoTracking().Where(u => u.Id != user.Id &&
+                (u.NormalizedUserName == user.NormalizedUserName || u.NormalizedEmail == user.NormalizedEmail ||
+                 u.NormalizedEmployeeCode == user.NormalizedEmployeeCode))
+            .Select(u => new { u.NormalizedUserName, u.NormalizedEmail, u.NormalizedEmployeeCode }).ToArrayAsync(ct);
+        var errors = new Dictionary<string, string[]>();
+        if (matching.Any(u => u.NormalizedUserName == user.NormalizedUserName))
+            errors["userName"] = ["Tên đăng nhập đã tồn tại"];
+        if (matching.Any(u => u.NormalizedEmail == user.NormalizedEmail))
+            errors["email"] = ["Địa chỉ email đã tồn tại"];
+        if (matching.Any(u => u.NormalizedEmployeeCode == user.NormalizedEmployeeCode))
+            errors["employeeCode"] = ["Mã nhân viên đã tồn tại"];
+        if (errors.Count > 0)
+            throw new BuildingBlocks.Exceptions.AppException(409, ApiCodes.Duplicate, "Thông tin định danh đã tồn tại", errors);
+    }
+
     public static object Snapshot(User user) => new
     {
         user.EmployeeCode, user.UserName, user.FullName, user.Department, user.IsActive, user.MustChangePassword,

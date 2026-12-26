@@ -28,7 +28,7 @@ internal sealed class ResetPasswordHandler(IdentityDbContext db, IdentityQueries
                 throw Errors.InvalidReset();
 
             var previous = new { user.MustChangePassword, user.LockoutEnd };
-            await passwords.Change(user, request.NewPassword, await queries.Policy(token), now, token);
+            await passwords.Change(user, request.NewPassword, request.ConfirmPassword, await queries.Policy(token), now, token);
             user.EmailConfirmed = true;
             user.ActivatedAt ??= now;
             await codes.Invalidate(user.Id, now, token);

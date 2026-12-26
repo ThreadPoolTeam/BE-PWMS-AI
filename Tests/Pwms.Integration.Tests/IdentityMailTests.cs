@@ -28,7 +28,7 @@ public sealed class IdentityMailTests(PostgresFixture postgres) : IClassFixture<
 
         var invite = await api.Mail.WaitFor(email, "Thư mời");
         var password = Regex.Match(invite, @"Mật khẩu tạm: ([\w-]+)").Groups[1].Value;
-        Assert.True(password.Length >= 16);
+        IdentityLiveRegressionTests.AssertTemporaryPassword(password);
         Assert.Equal(HttpStatusCode.OK, (await staff.Login("staff", password)).StatusCode);
         await TestBrowser.Code(await staff.Get("/profile/sessions"), 403, "EMAIL_VERIFICATION_REQUIRED");
         var verifyEmail = Otp(await api.Mail.WaitFor(email, "Mã xác thực email"));
@@ -53,6 +53,12 @@ public sealed class IdentityMailTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal(64, resetToken!.Length);
         await TestBrowser.Code(await anonymous.Write(HttpMethod.Post, "/auth/forgot-password/verify-otp",
             new { email, otp = resetOtp }), 422, "OTP_INVALID_OR_EXPIRED");
+
+        const string tooShort = "Ngan7";
+        const string mismatch = "DoNotEchoThis2027";
+        var invalidPassword = await anonymous.Write(HttpMethod.Post, "/auth/reset-password",
+            new { resetToken, newPassword = tooShort, confirmPassword = mismatch });
+        await IdentityLiveRegressionTests.AssertPasswordErrors(invalidPassword, 10, tooShort, mismatch);
 
         const string replacement = "ReplacementPass703";
         var request = new { resetToken, newPassword = replacement, confirmPassword = replacement };

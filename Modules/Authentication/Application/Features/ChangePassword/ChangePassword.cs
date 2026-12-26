@@ -1,8 +1,9 @@
+using Authentication.Domain;
 using FluentValidation;
 
 namespace Authentication.Application.Features.ChangePassword;
 
-public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword, string ConfirmPassword);
+public sealed record ChangePasswordRequest(string CurrentPassword, string? NewPassword, string? ConfirmPassword);
 
 public interface IChangePassword
 {
@@ -14,7 +15,9 @@ internal sealed class ChangePasswordValidator : AbstractValidator<ChangePassword
     public ChangePasswordValidator()
     {
         RuleFor(r => r.CurrentPassword).Password();
-        RuleFor(r => r.NewPassword).Password();
-        RuleFor(r => r.ConfirmPassword).Equal(r => r.NewPassword).NotEmpty().WithMessage("Mật khẩu xác nhận không khớp");
+        RuleFor(r => r.NewPassword).MaximumLength(SecurityPolicy.PasswordMaxLength)
+            .WithMessage("Mật khẩu mới không được vượt quá 128 ký tự");
+        RuleFor(r => r.ConfirmPassword).MaximumLength(SecurityPolicy.PasswordMaxLength)
+            .WithMessage("Mật khẩu xác nhận không được vượt quá 128 ký tự");
     }
 }

@@ -66,7 +66,7 @@ internal sealed class ProfileHandler(IdentityDbContext db, IUnitOfWork unit, Ide
 
             current.FailedPasswordChangeTimes = [];
             var before = new { user.MustChangePassword };
-            await passwords.Change(user, request.NewPassword, policy, now, token);
+            await passwords.Change(user, request.NewPassword, request.ConfirmPassword, policy, now, token);
             user.Touch(now);
             await sessions.Revoke(user.Id, now, "PASSWORD_CHANGED", token, actor.SessionId);
             await db.SaveChangesAsync(token);

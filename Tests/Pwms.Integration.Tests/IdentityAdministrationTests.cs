@@ -136,6 +136,25 @@ public sealed class IdentityAdministrationTests(PostgresFixture postgres) : ICla
             await Assert.ThrowsAsync<Npgsql.PostgresException>(() => api.Sql(sql));
     }
 
+    [Fact]
+    public async Task Bootstrap_prompts_and_stores_vietnamese_without_losing_accents()
+    {
+        await using var api = await postgres.IsolatedApi();
+        var config = new ConfigurationBuilder().Build();
+        using var input = new StringReader("bootstrap\nbootstrap@example.test\nVN0001\nNguyễn Thị Ánh\nQuản trị hệ thống\n");
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var result = await CreateAdminCommand.Run(api.Factory.Services, config, input, output, error);
+        Assert.Equal(0, result);
+        Assert.Equal(string.Empty, error.ToString());
+        Assert.True(output.ToString().Contains("Tên đăng nhập", StringComparison.Ordinal));
+        var temporary = System.Text.RegularExpressions.Regex.Match(output.ToString(),
+            "Mật khẩu tạm: ([A-Za-z2-9]+)").Groups[1].Value;
+        IdentityLiveRegressionTests.AssertTemporaryPassword(temporary);
+        Assert.Equal("Nguyễn Thị Ánh", await api.Sql("SELECT full_name FROM iam.users WHERE user_name='bootstrap'"));
+        Assert.Equal("Quản trị hệ thống", await api.Sql("SELECT department FROM iam.users WHERE user_name='bootstrap'"));
+    }
+
     private static MultipartFormDataContent Upload(byte[] bytes)
     {
         var form = new MultipartFormDataContent();

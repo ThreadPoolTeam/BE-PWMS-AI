@@ -3,16 +3,18 @@ using FluentValidation;
 
 namespace Authentication.Application.Features.ResetPassword;
 
-public sealed record ResetPasswordRequest(string ResetToken, string NewPassword, string ConfirmPassword);
+public sealed record ResetPasswordRequest(string ResetToken, string? NewPassword, string? ConfirmPassword);
 
 internal sealed class ResetPasswordValidator : AbstractValidator<ResetPasswordRequest>
 {
     public ResetPasswordValidator()
     {
-        RuleFor(r => r.ResetToken).NotEmpty().Length(64).WithMessage("Liên kết đặt lại mật khẩu không hợp lệ");
-        RuleFor(r => r.NewPassword).NotEmpty().MaximumLength(SecurityPolicy.PasswordMaxLength)
-            .WithMessage("Mật khẩu mới không hợp lệ");
-        RuleFor(r => r.ConfirmPassword).Equal(r => r.NewPassword).NotEmpty().WithMessage("Mật khẩu xác nhận không khớp");
+        RuleFor(r => r.ResetToken).Must(value => value is { Length: 64 })
+            .WithMessage("Mã đặt lại mật khẩu không hợp lệ");
+        RuleFor(r => r.NewPassword).MaximumLength(SecurityPolicy.PasswordMaxLength)
+            .WithMessage("Mật khẩu mới không được vượt quá 128 ký tự");
+        RuleFor(r => r.ConfirmPassword).MaximumLength(SecurityPolicy.PasswordMaxLength)
+            .WithMessage("Mật khẩu xác nhận không được vượt quá 128 ký tự");
     }
 }
 

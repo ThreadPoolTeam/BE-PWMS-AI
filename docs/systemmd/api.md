@@ -14,8 +14,8 @@
 - `POST /auth/refresh` xoay refresh token. Mã `REFRESH_ALREADY_ROTATED` chỉ áp dụng trong 10 giây cho token liền trước token hiện hành. Dùng lại token đã xoay ngoài trường hợp đó sẽ thu hồi phiên.
 - Lấy người thực hiện từ phiên. Tên đăng nhập hoặc mật khẩu sai, tài khoản bị khóa đăng nhập hoặc ngưng hoạt động cùng trả `INVALID_CREDENTIALS`.
 - Khóa tạm khi đăng nhập áp dụng cho lần đăng nhập mới. Năm lần nhập sai mật khẩu hiện tại trong 15 phút khi tự đổi mật khẩu sẽ thu hồi phiên đã thực hiện thao tác.
-- Tài khoản mới cần xác thực email bằng OTP trước khi đổi mật khẩu tạm. Mật khẩu tạm qua thư mời hoặc cấp lại có hạn đăng nhập 72 giờ. Mật khẩu tạm từ lệnh `create-admin` dùng đến khi đổi.
-- `POST /auth/forgot-password` luôn trả 204 cho yêu cầu có JSON hợp lệ. Bước xác thực OTP cấp reset token dùng một lần trong 10 phút. OTP dùng 6 chữ số, hạn 10 phút, sai 5 lần thì mã bị hủy, tối đa một mã mỗi phút và 5 mã mỗi giờ cho từng mục đích. OTP không chia sẻ giữa xác thực email và quên mật khẩu.
+- Tài khoản mới cần xác thực email bằng OTP trước khi đổi mật khẩu tạm. Mật khẩu tạm dài 16 ký tự, gồm chữ hoa, chữ thường và số. Thư mời và mật khẩu cấp lại có hạn đăng nhập 72 giờ. Mật khẩu tạm từ lệnh `create-admin` dùng đến khi đổi.
+- `POST /auth/forgot-password` luôn trả 204 cho yêu cầu có JSON hợp lệ. Bước xác thực OTP cấp reset token dùng một lần trong 10 phút. OTP dùng 6 chữ số, hạn 10 phút, sai 5 lần thì mã bị hủy, tối đa một mã mỗi phút và 5 mã mỗi giờ cho từng mục đích. OTP dùng riêng theo mục đích. Khi gửi lại OTP xác thực email sớm hơn giới hạn, API trả `429 TOO_MANY_REQUESTS` kèm `Retry-After`. Quên mật khẩu vẫn trả 204 khi vượt giới hạn.
 - Tệp dùng `multipart/form-data` với trường `file`. Dung lượng tệp tối đa 2 MB. Import cho phép tối đa 500 người và 20 MB sau giải nén, với nhiều mã vai trò cách nhau bằng dấu `;`. `dryRun` mặc định là `true`.
 
 ## Mã trả về
@@ -41,7 +41,7 @@
 | Dịch vụ tạm thời không sẵn sàng, gồm mất kết nối hoặc hết thời gian chờ PostgreSQL | 503 `SERVICE_UNAVAILABLE` |
 | Dịch vụ phụ thuộc quá thời gian chờ | 504 `GATEWAY_TIMEOUT` |
 
-Lỗi theo RFC 9457, có `title`, `status`, `code`, `traceId` và `errors` là đối tượng ánh xạ tên trường sang danh sách câu tiếng Việt. Các hằng mã lỗi dùng chung nằm trong `BuildingBlocks`. Mỗi module khai báo mã nghiệp vụ của mình trong một tệp. FE xử lý theo `code` và tên trường. Import thêm `rowErrors` với `row`, `column`, `code`, `message`.
+Lỗi theo RFC 9457, có `title`, `status`, `code`, `traceId` và `errors` là đối tượng ánh xạ tên trường sang danh sách câu tiếng Việt. Các hằng mã lỗi dùng chung nằm trong `BuildingBlocks`. Mỗi module khai báo mã nghiệp vụ của mình trong một tệp. FE xử lý theo `code` và tên trường. Khi thông tin định danh bị trùng, `DUPLICATE_VALUE` chỉ ra các trường `userName`, `email` hoặc `employeeCode` bị trùng. Đổi và đặt lại mật khẩu báo lỗi theo `newPassword` và `confirmPassword`. Import thêm `rowErrors` với `row`, `column`, `code`, `message`.
 
 Lỗi 5xx ghi kiểu exception, stack trace, SQLSTATE và tên constraint nếu PostgreSQL cung cấp. Log và phản hồi dùng cùng trace ID. Nội dung exception và dữ liệu đầu vào không được đưa vào log.
 
