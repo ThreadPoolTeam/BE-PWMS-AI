@@ -66,7 +66,7 @@ internal sealed class UserImportHandler(IdentityDbContext db, IUnitOfWork unit, 
         {
             var permissions = await queries.UserPermissions(actor.UserId!.Value, ct);
             if (!permissions.Contains(Access.UserManage) || !permissions.Contains(Access.RoleManage))
-                throw Errors.Forbidden();
+                throw Errors.NotFound();
         }
 
         var items = await (from invitation in db.Invitations.AsNoTracking()

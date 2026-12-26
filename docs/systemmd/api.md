@@ -15,8 +15,8 @@
 - Lấy người thực hiện từ phiên. Tên đăng nhập hoặc mật khẩu sai, tài khoản bị khóa đăng nhập hoặc ngưng hoạt động cùng trả `INVALID_CREDENTIALS`.
 - Khóa tạm khi đăng nhập áp dụng cho lần đăng nhập mới. Năm lần nhập sai mật khẩu hiện tại trong 15 phút khi tự đổi mật khẩu sẽ thu hồi phiên đã thực hiện thao tác.
 - Tài khoản mới cần xác thực email bằng OTP trước khi đổi mật khẩu tạm. Mật khẩu tạm dài 16 ký tự, gồm chữ hoa, chữ thường và số. Thư mời và mật khẩu cấp lại có hạn đăng nhập 72 giờ. Mật khẩu tạm từ lệnh `create-admin` dùng đến khi đổi.
-- `POST /auth/forgot-password` luôn trả 204 cho yêu cầu có JSON hợp lệ. Bước xác thực OTP cấp reset token dùng một lần trong 10 phút. OTP dùng 6 chữ số, hạn 10 phút, sai 5 lần thì mã bị hủy, tối đa một mã mỗi phút và 5 mã mỗi giờ cho từng mục đích. OTP dùng riêng theo mục đích. Khi gửi lại OTP xác thực email sớm hơn giới hạn, API trả `429 TOO_MANY_REQUESTS` kèm `Retry-After`. Quên mật khẩu vẫn trả 204 khi vượt giới hạn.
-- Tệp dùng `multipart/form-data` với trường `file`. Dung lượng tệp tối đa 2 MB. Import cho phép tối đa 500 người và 20 MB sau giải nén, với nhiều mã vai trò cách nhau bằng dấu `;`. `dryRun` mặc định là `true`.
+- `POST /auth/forgot-password` luôn trả 204 cho yêu cầu có JSON hợp lệ. Bước xác thực OTP cấp reset token dùng một lần trong 10 phút. OTP dùng 6 chữ số, hạn 10 phút, sai 5 lần thì mã bị hủy, tối đa một mã mỗi phút và 5 mã mỗi giờ cho từng mục đích. OTP dùng riêng theo mục đích. Khi gửi lại OTP xác thực email sớm hơn giới hạn, API trả `429 TOO_MANY_REQUESTS` kèm `Retry-After`. Ba endpoint quên và đặt lại mật khẩu dùng được trong các bước thiết lập tài khoản. Yêu cầu gửi OTP quên mật khẩu vẫn trả 204 khi vượt giới hạn.
+- Tệp dùng `multipart/form-data` với trường `file`. Dung lượng tệp tối đa 2 MB. Giới hạn HTTP cho multipart là 10 MB. Import cho phép tối đa 500 người và 20 MB sau giải nén, với nhiều mã vai trò cách nhau bằng dấu `;`. `dryRun` mặc định là `true`.
 
 ## Mã trả về
 
@@ -45,7 +45,7 @@ Lỗi theo RFC 9457, có `title`, `status`, `code`, `traceId` và `errors` là �
 
 Lỗi 5xx ghi kiểu exception, stack trace, SQLSTATE và tên constraint nếu PostgreSQL cung cấp. Log và phản hồi dùng cùng trace ID. Nội dung exception và dữ liệu đầu vào không được đưa vào log.
 
-Đổi hoặc bỏ field, route, `code` đang dùng thì báo người làm frontend trước. Danh sách phân trang trả `{ items, totalCount, page, pageSize }`, với `pageSize` từ 1 đến 200. Nhật ký tra cứu tối đa 366 ngày mỗi yêu cầu và xuất tối đa 10.000 dòng. Thống kê ngày dùng múi giờ Việt Nam.
+Đổi hoặc bỏ field, route, `code` đang dùng thì báo người làm frontend trước. Xem trạng thái lần import cần quyền `USER_MANAGE` và phải là người tạo lần import hoặc có thêm `ROLE_MANAGE`. Danh sách phân trang trả `{ items, totalCount, page, pageSize }`, với `pageSize` từ 1 đến 200. Nhật ký tra cứu tối đa 366 ngày mỗi yêu cầu và xuất tối đa 10.000 dòng. Thống kê ngày dùng múi giờ Việt Nam.
 
 ## Cấu hình bảo mật
 

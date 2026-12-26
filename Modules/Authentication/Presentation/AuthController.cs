@@ -62,7 +62,7 @@ public sealed class AuthController : IdentityController
     }
 
     [HttpPost("forgot-password")]
-    [AllowAnonymous, SilentValidationFailure]
+    [AllowAnonymous, AllowAccountSetup, SilentValidationFailure]
     [ProducesResponseType(204)]
     public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest request, [FromServices] IForgotPassword handler,
         CancellationToken ct)
@@ -73,7 +73,7 @@ public sealed class AuthController : IdentityController
 
     [HttpPost("forgot-password/verify-otp")]
     [ValidationErrorCode(IdentityCodes.OtpInvalid, "Mã xác thực không đúng hoặc đã hết hạn")]
-    [AllowAnonymous, EnableRateLimiting(AuthenticationModule.OtpLimit)]
+    [AllowAnonymous, AllowAccountSetup, EnableRateLimiting(AuthenticationModule.OtpLimit)]
     [ProducesResponseType<ResetTokenResponse>(200)]
     public async Task<ResetTokenResponse> VerifyResetOtp(VerifyPasswordResetOtpRequest request,
         [FromServices] IVerifyPasswordResetOtp handler, CancellationToken ct)
@@ -83,7 +83,7 @@ public sealed class AuthController : IdentityController
     }
 
     [HttpPost("reset-password")]
-    [AllowAnonymous, EnableRateLimiting(AuthenticationModule.OtpLimit)]
+    [AllowAnonymous, AllowAccountSetup, EnableRateLimiting(AuthenticationModule.OtpLimit)]
     [ProducesResponseType(204)]
     public async Task<IActionResult> ResetPassword(ResetPasswordRequest request,
         [FromServices] IResetPassword handler, CancellationToken ct)

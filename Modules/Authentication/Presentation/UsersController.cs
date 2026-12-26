@@ -136,7 +136,7 @@ public sealed class UsersController : IdentityController
     }
 
     [HttpGet("imports/{id}")]
-    [Authorize(Policy = Access.SignedIn)]
+    [Authorize(Policy = Access.UserManage)]
     [ProducesResponseType<UserImportStatus>(200)]
     public Task<UserImportStatus> ImportStatus(Guid id, [FromServices] IGetUserImport handler, CancellationToken ct) =>
         handler.Execute(id, Actor, ct);
