@@ -22,7 +22,8 @@ internal sealed class AdminGuard(IdentityDbContext db, IdentityQueries queries, 
         var user = await queries.LockUser(id, ct) ?? throw Errors.NotFound();
         if (user.Version != version) throw Errors.StaleVersion();
 
-        CheckSubset(await queries.UserPermissions(id, ct), grants);
+        // A suspended role can be restored later, so privileged dormant assignments still constrain account administration.
+        CheckSubset(await queries.UserPermissions(id, ct, includeInactive: true), grants);
         return user;
     }
 

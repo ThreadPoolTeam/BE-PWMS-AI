@@ -12,15 +12,60 @@ internal sealed class IdentityMailWorker(IServiceScopeFactory scopes, IIdentityM
 {
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var cleanup = ExpireRecoveryRequests(stoppingToken);
         if (!mail.IsConfigured)
         {
             logger.LogWarning("Identity mail delivery is paused because SMTP settings are missing or invalid.");
-            return Task.CompletedTask;
+            return cleanup;
         }
 
         return Task.WhenAll(
+            cleanup,
             Process([Invitations.EventType], stoppingToken),
             Process([ForgotPasswordHandler.EventType, OtpCodes.VerificationRequested], stoppingToken));
+    }
+
+    private async Task ExpireRecoveryRequests(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        do
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                var infra = scope.ServiceProvider.GetRequiredService<InfraDbContext>();
+                var now = clock.GetUtcNow();
+                var pendingCutoff = now.AddMinutes(-15);
+                var retentionCutoff = now.AddHours(-1);
+                await infra.Database.ExecuteSqlInterpolatedAsync($"""
+                    WITH expired AS (
+                        SELECT event_id, destination FROM infra.outbox
+                        WHERE destination = 'MAIL'
+                          AND event_type IN ({ForgotPasswordHandler.EventType}, {OtpCodes.VerificationRequested})
+                          AND created_at <= {pendingCutoff}
+                          AND (state = 'PENDING' OR (state = 'LEASED' AND lease_until <= {now}))
+                        ORDER BY created_at LIMIT 500 FOR UPDATE SKIP LOCKED
+                    )
+                    UPDATE infra.outbox work SET state = 'DEAD', lease_until = NULL, payload = work.payload - 'email'
+                    FROM expired WHERE expired.event_id = work.event_id AND expired.destination = work.destination;
+
+                    WITH old AS (
+                        SELECT event_id, destination FROM infra.outbox
+                        WHERE destination = 'MAIL'
+                          AND event_type IN ({ForgotPasswordHandler.EventType}, {OtpCodes.VerificationRequested})
+                          AND created_at <= {retentionCutoff} AND state IN ('SENT', 'SKIPPED', 'DEAD')
+                          AND payload ?| array['email', 'emailKey', 'ip', 'userId']
+                        ORDER BY created_at LIMIT 500 FOR UPDATE SKIP LOCKED
+                    )
+                    UPDATE infra.outbox work SET payload = work.payload - array['email', 'emailKey', 'ip', 'userId']
+                    FROM old WHERE old.event_id = work.event_id AND old.destination = work.destination;
+                    """, stoppingToken);
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogWarning("Identity mail retention processing failed ({ErrorType}).", ex.GetType().Name);
+            }
+        } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
     private async Task Process(string[] eventTypes, CancellationToken stoppingToken)

@@ -64,7 +64,8 @@ internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider pro
 
     public async Task<bool> Consume(Guid? userId, string purpose, string? input, CancellationToken ct)
     {
-        var code = await db.Otps.Where(x => x.UserId == userId && x.Purpose == purpose && x.InvalidatedAt == null)
+        var owner = userId ?? Guid.Empty;
+        var code = await db.Otps.Where(x => x.UserId == owner && x.Purpose == purpose && x.InvalidatedAt == null)
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).FirstOrDefaultAsync(ct);
         var now = clock.GetUtcNow();
         var validInput = RequestRules.IsOtp(input?.Trim());
@@ -75,7 +76,8 @@ internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider pro
             Encoding.ASCII.GetBytes(validInput ? input!.Trim() : "000000"));
         if (code is null || candidate is null)
         {
-            if (code?.InvalidatedAt == now) await db.SaveChangesAsync(ct);
+            if (code?.InvalidatedAt is not null) await db.SaveChangesAsync(ct);
+            else await db.Database.ExecuteSqlRawAsync("SELECT 1", ct);
             return false;
         }
 

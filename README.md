@@ -52,7 +52,7 @@ Get-ChildItem docs/database-schema -Recurse -Filter *.sql |
   }
 ```
 
-Khi triển khai, dùng tài khoản tạo schema riêng. Tài khoản API chỉ cần quyền làm việc với dữ liệu, gồm `INSERT` vào nhật ký và `SELECT` để tra cứu.
+Khi triển khai, dùng tài khoản tạo schema riêng. Tài khoản API chỉ cần quyền làm việc với dữ liệu, gồm `INSERT` và `SELECT` trên hai bảng chỉ ghi thêm là nhật ký và lịch sử cấu hình.
 
 ### Tạo quản trị viên đầu tiên
 
@@ -97,7 +97,7 @@ dotnet user-secrets set "Smtp:AllowPlaintext" "false" --project Pwms.Api
 
 API vẫn khởi động khi chưa cấu hình SMTP và ghi trạng thái tạm dừng gửi thư vào log.
 
-SMTP dev và database của test phải dùng cấu hình riêng. SMTP có thể nhận thư trước khi API kịp lưu trạng thái gửi. Sau lỗi không xác định được kết quả, lần thử lại có thể gửi thêm thư. Dùng thông tin trong thư mới nhất. Khi chạy sau proxy, đặt `Security:TrustedProxies` thành danh sách địa chỉ IP proxy tin cậy. Hiện giới hạn đăng nhập, OTP và import dùng cho một tiến trình API. Trước khi triển khai nhiều tiến trình, chuyển kiểm soát tần suất ra gateway tin cậy hoặc kho đếm dùng chung. Các tiến trình cũng cần kho khóa Data Protection dùng chung, bền vững và được mã hóa để duy trì cookie, CSRF và OTP.
+SMTP dev và database của test phải dùng cấu hình riêng. SMTP có thể nhận thư trước khi API kịp lưu trạng thái gửi. Sau lỗi không xác định được kết quả, lần thử lại có thể gửi thêm thư. Dùng thông tin trong thư mới nhất. Yêu cầu OTP chưa gửi hết hạn sau 15 phút. Tác vụ dọn xóa địa chỉ email lúc kết thúc hoặc hết hạn và xóa dữ liệu dùng đếm tần suất sau một giờ, kể cả khi SMTP chưa sẵn sàng. Khi chạy sau proxy, đặt `Security:TrustedProxies` thành danh sách địa chỉ IP proxy tin cậy. Hiện giới hạn đăng nhập, OTP và import dùng cho một tiến trình API. Trước khi triển khai nhiều tiến trình, chuyển kiểm soát tần suất ra gateway tin cậy hoặc kho đếm dùng chung. Các tiến trình cũng cần kho khóa Data Protection dùng chung, bền vững và được mã hóa để duy trì cookie, CSRF và OTP.
 
 ### Tích hợp frontend
 

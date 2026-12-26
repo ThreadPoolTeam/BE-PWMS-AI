@@ -3,6 +3,7 @@ using Authentication.Application.Features.Login;
 using Authentication.Domain;
 using Authentication.Infrastructure.Configurations;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Pwms.Persistence;
 
 namespace Authentication.Infrastructure;
@@ -23,20 +24,25 @@ internal sealed class LoginHandler(IdentityDbContext db, IdentityQueries queries
 {
     public async Task<SessionGrant> Execute(LoginRequest request, OperationContext actor, CancellationToken ct)
     {
+        var name = request.UserName?.Trim();
+        var normalized = name is { Length: > 0 and <= 64 } && !name.Contains(char.MinValue)
+            ? queries.NormalizeName(name) : string.Empty;
+        var entered = request.Password is { Length: > 0 and <= SecurityPolicy.PasswordMaxLength };
+        var password = entered ? request.Password! : " ";
+        var snapshot = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.NormalizedUserName == normalized, ct);
+        var initialVerification = Verify(snapshot, password);
+
         var grant = await unit.ExecuteAsync(async token =>
         {
-            var name = request.UserName?.Trim();
-            var user = name is { Length: > 0 and <= 64 } && !name.Contains(char.MinValue)
-                ? await queries.LockUserByName(queries.NormalizeName(name), token)
-                : null;
-            var hasValidInput = request.Password is { Length: > 0 and <= SecurityPolicy.PasswordMaxLength };
+            var user = await queries.LockUserByName(normalized, token);
             var hasPassword = !string.IsNullOrEmpty(user?.PasswordHash);
-            var verification = passwords.Verify(user ?? dummy.User, hasPassword ? user!.PasswordHash! : dummy.Hash,
-                hasValidInput ? request.Password! : " ");
+            // A reset or account change may have committed after reading the credential snapshot.
+            var verification = user?.Id == snapshot?.Id && user?.PasswordHash == snapshot?.PasswordHash
+                ? initialVerification : Verify(user, password);
             var now = clock.GetUtcNow();
             var policy = await queries.Policy(token);
             var subject = actor with { UserId = user?.Id, Name = user?.FullName };
-            if (user is null || !user.IsActive || user.IsLocked(now) || !hasValidInput || !hasPassword ||
+            if (user is null || !user.IsActive || user.IsLocked(now) || !entered || !hasPassword ||
                 (user.MustChangePassword && user.TemporaryPasswordExpiresAt <= now) ||
                 verification == PasswordVerificationResult.Failed)
             {
@@ -49,6 +55,11 @@ internal sealed class LoginHandler(IdentityDbContext db, IdentityQueries queries
                             new { user.AccessFailedCount, user.LockoutEnd });
                     }
                     await db.SaveChangesAsync(token);
+                }
+
+                else
+                {
+                    await db.Database.ExecuteSqlRawAsync("SELECT 1", token);
                 }
 
                 await audit.Write(subject, "LOGIN", "USER", user?.Id, token, succeeded: false,
@@ -72,4 +83,8 @@ internal sealed class LoginHandler(IdentityDbContext db, IdentityQueries queries
 
         return grant ?? throw Errors.InvalidCredentials();
     }
+
+    private PasswordVerificationResult Verify(User? user, string password) =>
+        passwords.Verify(user ?? dummy.User, string.IsNullOrEmpty(user?.PasswordHash) ? dummy.Hash : user.PasswordHash,
+            password);
 }

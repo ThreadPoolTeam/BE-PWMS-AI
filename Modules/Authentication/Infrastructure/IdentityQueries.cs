@@ -23,9 +23,9 @@ internal sealed class IdentityQueries(IdentityDbContext db, ILookupNormalizer no
         .FromSqlInterpolated($"SELECT * FROM iam.users WHERE normalized_user_name = {name} FOR UPDATE")
         .SingleOrDefaultAsync(ct);
 
-    public Task<string[]> UserPermissions(Guid userId, CancellationToken ct) =>
+    public Task<string[]> UserPermissions(Guid userId, CancellationToken ct, bool includeInactive = false) =>
         (from membership in db.UserRoles
-         join role in db.Roles.Where(r => r.IsActive) on membership.RoleId equals role.Id
+         join role in db.Roles.Where(r => includeInactive || r.IsActive) on membership.RoleId equals role.Id
          join grant in db.RolePermissions on role.Id equals grant.RoleId
          join permission in db.Permissions on grant.PermissionId equals permission.Id
          where membership.UserId == userId

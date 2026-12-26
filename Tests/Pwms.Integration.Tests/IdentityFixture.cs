@@ -142,7 +142,7 @@ internal sealed class IdentityTestClock : TimeProvider
 internal sealed class MailCapture : IIdentityMailSender
 {
     private readonly ConcurrentQueue<IdentityMail> _messages = new();
-    public bool IsConfigured => true;
+    public bool IsConfigured { get; set; } = true;
     public string LoginUrl => "https://localhost/login";
 
     public Func<IdentityMail, CancellationToken, Task>? BeforeSend { get; set; }
