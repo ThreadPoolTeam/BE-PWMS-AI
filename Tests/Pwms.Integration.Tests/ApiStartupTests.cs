@@ -15,7 +15,8 @@ public sealed class ApiStartupTests : IDisposable
     // Port 1 is never PostgreSQL, so these tests do not depend on a database.
     private HttpClient CreateClient(string environment) => _factory.WithWebHostBuilder(host => host
         .UseEnvironment(environment)
-        .UseSetting("ConnectionStrings:pwms", "Host=127.0.0.1;Port=1;Database=none;Username=none;Timeout=2"))
+        .UseSetting("ConnectionStrings:pwms", "Host=127.0.0.1;Port=1;Database=none;Username=none;Timeout=2")
+        .ConfigureAppConfiguration((_, config) => IdentityFixture.ConfigureTest(config, "Host=127.0.0.1;Port=1;Database=none;Username=none;Timeout=2")))
         .CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
 
     [Theory]
