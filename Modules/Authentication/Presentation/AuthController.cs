@@ -56,8 +56,8 @@ public sealed class AuthController : IdentityController
     public async Task<IActionResult> Logout([FromServices] ILogout handler, CancellationToken ct)
     {
         NoStore();
-        try { await handler.Execute(Request.Cookies[SessionCookies.RefreshName], Actor, ct); }
-        finally { await SessionCookies.Clear(HttpContext); }
+        SessionCookies.ClearOnResponse(HttpContext);
+        await handler.Execute(Request.Cookies[SessionCookies.RefreshName], Actor, ct);
         return NoContent();
     }
 

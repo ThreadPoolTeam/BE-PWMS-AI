@@ -10,20 +10,27 @@ namespace Authentication.Infrastructure;
 internal sealed class IdentityMailWorker(IServiceScopeFactory scopes, IIdentityMailSender mail,
     TimeProvider clock, ILogger<IdentityMailWorker> logger) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!mail.IsConfigured)
         {
             logger.LogWarning("Identity mail delivery is paused because SMTP settings are missing or invalid.");
-            return;
+            return Task.CompletedTask;
         }
 
+        return Task.WhenAll(
+            Process([Invitations.EventType], stoppingToken),
+            Process([ForgotPasswordHandler.EventType, OtpCodes.VerificationRequested], stoppingToken));
+    }
+
+    private async Task Process(string[] eventTypes, CancellationToken stoppingToken)
+    {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                for (var index = 0; index < 10 && await DeliverNext(stoppingToken); index++)
+                for (var index = 0; index < 10 && await DeliverNext(eventTypes, stoppingToken); index++)
                 {
                 }
             }
@@ -35,7 +42,7 @@ internal sealed class IdentityMailWorker(IServiceScopeFactory scopes, IIdentityM
         }
     }
 
-    private async Task<bool> DeliverNext(CancellationToken ct)
+    private async Task<bool> DeliverNext(string[] eventTypes, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var infra = scope.ServiceProvider.GetRequiredService<InfraDbContext>();
@@ -45,7 +52,7 @@ internal sealed class IdentityMailWorker(IServiceScopeFactory scopes, IIdentityM
             var now = clock.GetUtcNow();
             var item = await infra.Outbox.FromSqlInterpolated($"""
                 SELECT * FROM infra.outbox WHERE destination = 'MAIL'
-                    AND event_type IN ({ForgotPasswordHandler.EventType}, {OtpCodes.VerificationRequested}, {Invitations.EventType})
+                    AND event_type = ANY({eventTypes})
                     AND ((state = 'PENDING' AND next_attempt_at <= {now})
                          OR (state = 'LEASED' AND lease_until <= {now}))
                 ORDER BY next_attempt_at, event_id LIMIT 1 FOR UPDATE SKIP LOCKED
@@ -61,20 +68,20 @@ internal sealed class IdentityMailWorker(IServiceScopeFactory scopes, IIdentityM
 
         var delivery = scope.ServiceProvider.GetRequiredService<IdentityMailDelivery>();
         var state = OutboxState.Dead;
-        var sent = false;
         if (job.Attempts <= 5 &&
             (job.EventType == Invitations.EventType || job.CreatedAt > clock.GetUtcNow().AddMinutes(-15)))
         {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(TimeSpan.FromSeconds(35));
             try
             {
-                var message = await delivery.Prepare(job, ct);
-                if (message is not null)
+                var message = await delivery.Prepare(job, deadline.Token);
+                if (message is not null && await delivery.CanSend(job, message, deadline.Token))
                 {
-                    await mail.Send(message, ct);
-                    sent = true;
+                    await mail.Send(message, deadline.Token);
+                    state = OutboxState.Sent;
                 }
-
-                state = OutboxState.Sent;
+                else state = OutboxState.Skipped;
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
@@ -84,7 +91,7 @@ internal sealed class IdentityMailWorker(IServiceScopeFactory scopes, IIdentityM
             }
         }
 
-        await delivery.Finish(job, state, sent, ct);
+        await delivery.Finish(job, state, ct);
         return true;
     }
 }

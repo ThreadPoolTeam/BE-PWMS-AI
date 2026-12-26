@@ -16,7 +16,7 @@ public sealed class InfraDbContext(DbContextOptions<InfraDbContext> options) : D
             entity.ToTable("outbox", table =>
             {
                 table.HasCheckConstraint("ck_outbox_destination", "destination IN ('MONGO','INBOX','SIGNALR','EXPORT','MAIL')");
-                table.HasCheckConstraint("ck_outbox_state", "state IN ('PENDING','LEASED','SENT','DEAD')");
+                table.HasCheckConstraint("ck_outbox_state", "state IN ('PENDING','LEASED','SENT','DEAD','SKIPPED')");
                 table.HasCheckConstraint("ck_outbox_attempts", "attempts >= 0");
             });
             entity.HasKey(m => new { m.EventId, m.Destination });

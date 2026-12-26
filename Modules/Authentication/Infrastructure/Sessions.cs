@@ -15,7 +15,8 @@ internal sealed class Sessions(IdentityDbContext db, IdentityQueries queries, Ti
             join user in db.Users.AsNoTracking() on session.UserId equals user.Id
             where session.Id == sessionId && user.Id == userId && user.IsActive &&
 
-                  session.RevokedAt == null && session.ExpiresAt > now
+                  session.RevokedAt == null && session.ExpiresAt > now &&
+                  db.RefreshTokens.Any(t => t.SessionId == session.Id && t.UsedAt == null && t.ExpiresAt > now)
             select new { user.FullName, user.MustChangePassword, user.EmailConfirmed,
                 user.TemporaryPasswordExpiresAt, session.EmailVerifiedAt }).SingleOrDefaultAsync(ct);
         return identity is null ? null : new SessionIdentity(userId, sessionId, identity.FullName,

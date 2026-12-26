@@ -4,6 +4,7 @@ using Authentication.Application;
 using Authentication.Application.Features.ImportUsers;
 using BuildingBlocks.Exceptions;
 using ClosedXML.Excel;
+using DocumentFormat.OpenXml.Packaging;
 
 namespace Authentication.Infrastructure;
 
@@ -31,6 +32,13 @@ internal sealed class ImportWorkbook(RequestValidator validator)
         {
             await InspectPackage(buffer, ct);
             buffer.Position = 0;
+            using (var package = SpreadsheetDocument.Open(buffer, isEditable: false))
+            {
+                if (package.DocumentType != DocumentFormat.OpenXml.SpreadsheetDocumentType.Workbook ||
+                    package.WorkbookPart is null || package.WorkbookPart.VbaProjectPart is not null)
+                    throw Invalid();
+            }
+            buffer.Position = 0;
             using var workbook = new XLWorkbook(buffer);
             var sheet = workbook.Worksheet(1);
             if (sheet.CellsUsed(XLCellsUsedOptions.Contents).Any(c => c.Address.ColumnNumber > Headers.Length && c.HasFormula) ||
@@ -46,7 +54,7 @@ internal sealed class ImportWorkbook(RequestValidator validator)
             }
             return rows;
         }
-        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException or FormatException
             or System.Xml.XmlException or IOException or DocumentFormat.OpenXml.Packaging.OpenXmlPackageException)
         {
             throw Invalid();

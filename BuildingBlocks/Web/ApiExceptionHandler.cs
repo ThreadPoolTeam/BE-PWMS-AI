@@ -21,6 +21,7 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problems, ILogger
             AppException e => ApiProblemExtensions.Problem(e.Status, e.Code, e.Message, e.Errors),
             ValidationException e => RequestValidationFilter.ValidationProblem(e.Errors),
             BadHttpRequestException e => ApiProblemExtensions.Problem(e.StatusCode),
+            InvalidDataException when context.Request.HasFormContentType => ApiProblemExtensions.Problem(400),
             _ => DatabaseProblem(causes),
         };
 

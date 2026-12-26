@@ -27,9 +27,19 @@ internal static class SessionCookies
         context.Response.Cookies.Append(RefreshName, grant.RefreshToken, cookie);
     }
 
-    public static async Task Clear(HttpContext context)
+    public static void ClearOnResponse(HttpContext context) =>
+        context.Response.OnStarting(() =>
+        {
+            Clear(context);
+            return Task.CompletedTask;
+        });
+
+    public static void Clear(HttpContext context)
     {
-        await context.SignOutAsync(Scheme);
+        context.Response.Cookies.Delete(AccessName, new CookieOptions
+        {
+            Path = "/", Secure = true, HttpOnly = true, SameSite = SameSiteMode.Lax, IsEssential = true,
+        });
         context.Response.Cookies.Delete(RefreshName, RefreshOptions());
     }
 

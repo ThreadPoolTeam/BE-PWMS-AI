@@ -139,6 +139,7 @@ INSERT INTO iam.settings (key, version, value_json, reason, changed_at)
 CREATE TABLE iam.email_otps (
     id uuid PRIMARY KEY,
     user_id uuid NOT NULL REFERENCES iam.users,
+    delivery_id uuid NOT NULL UNIQUE DEFAULT uuidv7(),
     purpose text NOT NULL CHECK (purpose IN ('VERIFY_EMAIL','RESET_PASSWORD')),
     protected_code text NOT NULL,
     created_at timestamptz NOT NULL,
@@ -160,6 +161,7 @@ CREATE TABLE iam.account_invitations (
     user_id uuid PRIMARY KEY REFERENCES iam.users,
     import_id uuid REFERENCES iam.user_imports,
     delivery_id uuid NOT NULL UNIQUE,
+    replaces_email boolean NOT NULL DEFAULT false,
     status text NOT NULL CHECK (status IN ('PENDING','SENT','FAILED')),
     attempts integer NOT NULL CHECK (attempts >= 0),
     queued_at timestamptz NOT NULL,

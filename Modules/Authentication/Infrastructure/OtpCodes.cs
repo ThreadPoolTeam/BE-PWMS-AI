@@ -7,11 +7,12 @@ using Authentication.Infrastructure.Configurations;
 using BuildingBlocks.Exceptions;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Pwms.Persistence.Outbox;
 
 namespace Authentication.Infrastructure;
 
-internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider protection, IOutbox outbox, TimeProvider clock)
+internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider protection, IOutbox outbox, TimeProvider clock, ILogger<OtpCodes> logger)
 {
     public const string VerifyEmail = "VERIFY_EMAIL";
     public const string ResetPassword = "RESET_PASSWORD";
@@ -26,7 +27,7 @@ internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider pro
         var id = userId.ToString();
         var queuedAt = await db.Database.SqlQuery<DateTimeOffset?>($"""
             SELECT created_at AS "Value" FROM infra.outbox
-            WHERE destination = 'MAIL' AND event_type = {VerificationRequested}
+            WHERE destination = 'MAIL' AND event_type = 'EMAIL_VERIFICATION_REQUESTED'
                 AND created_at > {since} AND payload->>'userId' = {id}
             ORDER BY created_at DESC LIMIT 1
             """).FirstOrDefaultAsync(ct);
@@ -39,13 +40,23 @@ internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider pro
         return null;
     }
 
-    public async Task<string?> Issue(User user, string purpose, DateTimeOffset now, CancellationToken ct)
+    public async Task<string?> Issue(User user, string purpose, Guid deliveryId, DateTimeOffset now, CancellationToken ct)
     {
+        var existing = await db.Otps.SingleOrDefaultAsync(x => x.DeliveryId == deliveryId && x.UserId == user.Id &&
+            x.Purpose == purpose, ct);
+        if (existing is not null)
+        {
+            if (!existing.IsUsable(now)) return null;
+            var prior = ReadCode(existing, now);
+            if (prior is null) await db.SaveChangesAsync(ct);
+            return prior;
+        }
+
         if (await NextIssue(user.Id, purpose, now, ct) > now) return null;
 
         await Invalidate(user.Id, now, ct, purpose);
         var code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
-        db.Otps.Add(new EmailOtp { UserId = user.Id, Purpose = purpose, CreatedAt = now,
+        db.Otps.Add(new EmailOtp { UserId = user.Id, Purpose = purpose, DeliveryId = deliveryId, CreatedAt = now,
             ExpiresAt = now.AddMinutes(10), ProtectedCode = _protector.Protect(code) });
         await db.SaveChangesAsync(ct);
         return code;
@@ -55,13 +66,19 @@ internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider pro
     {
         var code = await db.Otps.Where(x => x.UserId == userId && x.Purpose == purpose && x.InvalidatedAt == null)
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).FirstOrDefaultAsync(ct);
+        var now = clock.GetUtcNow();
         var validInput = RequestRules.IsOtp(input?.Trim());
         var dummy = _protector.Protect("000000");
-        var expected = code?.ProtectedCode ?? dummy;
-        var matches = CryptographicOperations.FixedTimeEquals(
-            Encoding.ASCII.GetBytes(_protector.Unprotect(expected)), Encoding.ASCII.GetBytes(validInput ? input!.Trim() : "000000"));
-        var now = clock.GetUtcNow();
-        if (code is null || !code.IsUsable(now)) return false;
+        var candidate = code is not null && code.IsUsable(now) ? ReadCode(code, now) : null;
+        var expected = candidate ?? _protector.Unprotect(dummy);
+        var matches = CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected),
+            Encoding.ASCII.GetBytes(validInput ? input!.Trim() : "000000"));
+        if (code is null || candidate is null)
+        {
+            if (code?.InvalidatedAt == now) await db.SaveChangesAsync(ct);
+            return false;
+        }
+
         if (validInput && matches) code.InvalidatedAt = now;
         else code.Fail(now);
         await db.SaveChangesAsync(ct);
@@ -71,6 +88,17 @@ internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider pro
     public Task Invalidate(Guid userId, DateTimeOffset now, CancellationToken ct, string? purpose = null) =>
         db.Otps.Where(x => x.UserId == userId && x.InvalidatedAt == null && (purpose == null || x.Purpose == purpose))
             .ExecuteUpdateAsync(p => p.SetProperty(x => x.InvalidatedAt, now), ct);
+
+    private string? ReadCode(EmailOtp code, DateTimeOffset now)
+    {
+        try { return _protector.Unprotect(code.ProtectedCode); }
+        catch (CryptographicException)
+        {
+            code.InvalidatedAt = now;
+            logger.LogWarning("An email verification code could not be decrypted and was invalidated.");
+            return null;
+        }
+    }
 
     private async Task<DateTimeOffset> NextIssue(Guid userId, string purpose, DateTimeOffset now, CancellationToken ct)
     {

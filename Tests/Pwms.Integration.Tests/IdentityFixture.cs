@@ -145,23 +145,26 @@ internal sealed class MailCapture : IIdentityMailSender
     public bool IsConfigured => true;
     public string LoginUrl => "https://localhost/login";
 
-    public Task Send(IdentityMail message, CancellationToken ct)
+    public Func<IdentityMail, CancellationToken, Task>? BeforeSend { get; set; }
+
+    public async Task Send(IdentityMail message, CancellationToken ct)
     {
+        if (BeforeSend is { } intercept) await intercept(message, ct);
         _messages.Enqueue(message);
-        return Task.CompletedTask;
+
     }
 
     public int Count(string subject) => _messages.Count(m => m.Subject.Contains(subject, StringComparison.Ordinal));
 
-    public async Task<string> WaitFor(string email, string subject, int occurrence = 1)
+    public async Task<string> WaitFor(string email, string subject, int occurrence = 1, TimeSpan? timeout = null)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
-        while (!timeout.IsCancellationRequested)
+        using var wait = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(25));
+        while (!wait.IsCancellationRequested)
         {
             var match = _messages.Where(m => m.Email == email && m.Subject.Contains(subject, StringComparison.Ordinal))
                 .Skip(occurrence - 1).FirstOrDefault();
             if (match is not null) return match.Body;
-            await Task.Delay(100, timeout.Token);
+            await Task.Delay(100, wait.Token);
         }
         throw new TimeoutException("Test email did not arrive.");
     }

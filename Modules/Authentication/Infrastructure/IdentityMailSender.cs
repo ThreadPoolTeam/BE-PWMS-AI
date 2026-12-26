@@ -13,7 +13,7 @@ internal interface IIdentityMailSender
     Task Send(IdentityMail message, CancellationToken ct);
 }
 
-internal sealed record IdentityMail(string Email, string Subject, string Body);
+internal sealed record IdentityMail(string Email, string Subject, string Body, Guid? UserId = null);
 
 internal sealed class SmtpSettings
 {

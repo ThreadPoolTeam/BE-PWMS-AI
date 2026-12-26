@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Audit.Abstractions;
+using BuildingBlocks.Security;
 using Authentication.Application;
 using Authentication.Application.Features.ForgotPassword;
 using Authentication.Application.Features.Login;
@@ -168,7 +169,8 @@ public static class AuthenticationModule
             (options, clock) => options.TimeProvider = clock);
         services.AddAntiforgery(options =>
         {
-            options.HeaderName = "X-CSRF-TOKEN";
+            options.HeaderName = CsrfProtectionMiddleware.TokenHeader;
+            options.SuppressReadingTokenFromFormBody = true;
             options.Cookie.Name = "__Host-pwms-csrf";
             options.Cookie.Path = "/";
             options.Cookie.SecurePolicy = CookieSecurePolicy.Always;

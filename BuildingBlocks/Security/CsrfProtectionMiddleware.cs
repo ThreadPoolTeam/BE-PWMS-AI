@@ -12,6 +12,8 @@ namespace BuildingBlocks.Security;
 /// </summary>
 public sealed class CsrfProtectionMiddleware(RequestDelegate next, IAntiforgery antiforgery, IConfiguration configuration)
 {
+    public const string TokenHeader = "X-CSRF-TOKEN";
+
     private readonly string[] _allowedOrigins = configuration.GetSection("Security:AllowedOrigins").Get<string[]>() ?? [];
 
     public async Task InvokeAsync(HttpContext context)
@@ -29,7 +31,7 @@ public sealed class CsrfProtectionMiddleware(RequestDelegate next, IAntiforgery 
                 throw new AppException(StatusCodes.Status403Forbidden, ApiCodes.OriginNotAllowed, "Nguồn gửi yêu cầu không được phép");
             }
 
-            if (!await antiforgery.IsRequestValidAsync(context))
+            if (request.Headers[TokenHeader].Count != 1 || !await antiforgery.IsRequestValidAsync(context))
             {
                 throw new AppException(StatusCodes.Status400BadRequest, ApiCodes.AntiforgeryFailed, "Phiên thao tác không hợp lệ, vui lòng tải lại trang");
             }

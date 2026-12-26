@@ -54,7 +54,7 @@ internal sealed class UserAdministration(IdentityDbContext db, IUnitOfWork unit,
             await directory.CheckDuplicateIdentifiers(user, token);
             db.UserRoles.AddRange(request.RoleIds.Select(roleId => new UserRole(user.Id, roleId)));
             await db.SaveChangesAsync(token);
-            await invitations.Enqueue(user, null, actor, token);
+            if (user.IsActive) await invitations.Enqueue(user, null, actor, token);
             await audit.Write(actor, "USER_CREATED", "USER", user.Id, token,
                 after: new { user = UserDirectory.Snapshot(user), request.RoleIds });
             return await directory.Get(user.Id, token);
@@ -63,6 +63,14 @@ internal sealed class UserAdministration(IdentityDbContext db, IUnitOfWork unit,
     public Task<UserView> Execute(Guid id, UpdateUserRequest request, OperationContext actor, CancellationToken ct) =>
         Mutate(id, request.Version, actor, "USER_UPDATED", null, async (user, _, now, token) =>
         {
+            var priorEmail = user.Email;
+            var priorPhone = user.PhoneNumber;
+            var fieldChanges = new List<string>();
+            if (priorEmail != request.Email.Trim()) fieldChanges.Add("email");
+            if (priorPhone != RequestRules.Optional(request.PhoneNumber)) fieldChanges.Add("phoneNumber");
+            if (user.EmployeeCode != request.EmployeeCode.Trim()) fieldChanges.Add("employeeCode");
+            if (user.FullName != request.FullName.Trim()) fieldChanges.Add("fullName");
+            if (user.Department != request.Department.Trim()) fieldChanges.Add("department");
             var normalizedEmail = queries.NormalizeEmail(request.Email);
             var emailChanged = user.NormalizedEmail != normalizedEmail;
             user.Email = request.Email.Trim();
@@ -73,14 +81,24 @@ internal sealed class UserAdministration(IdentityDbContext db, IUnitOfWork unit,
             user.Department = request.Department.Trim();
             user.PhoneNumber = RequestRules.Optional(request.PhoneNumber);
             await directory.CheckDuplicateIdentifiers(user, token);
-            if (!emailChanged) return new { emailChanged };
+            var contactChanges = new
+            {
+                fields = fieldChanges,
+                before = new { email = MaskEmail(priorEmail), phoneNumber = MaskPhone(priorPhone) },
+                after = new { email = MaskEmail(user.Email), phoneNumber = MaskPhone(user.PhoneNumber) },
+            };
+            if (!emailChanged) return contactChanges;
 
             user.EmailConfirmed = false;
             await passwords.InvalidateResetTokens(user.Id, now, token);
             await codes.Invalidate(user.Id, now, token);
             await sessions.Revoke(user.Id, now, "EMAIL_CHANGED", token);
-            if (user.IsActive && user.ActivatedAt is null) await invitations.Enqueue(user, null, actor, token);
-            return new { emailChanged };
+            if (user.MustChangePassword)
+            {
+                await invitations.InvalidateTemporaryPassword(user, now, token);
+                if (user.IsActive) await invitations.Enqueue(user, null, actor, token, replacesEmail: true);
+            }
+            return contactChanges;
         }, ct);
 
     public Task<UserView> Execute(Guid id, AssignUserRolesRequest request, OperationContext actor, CancellationToken ct) =>
@@ -111,7 +129,8 @@ internal sealed class UserAdministration(IdentityDbContext db, IUnitOfWork unit,
         {
             user.IsActive = true;
             user.DeactivationReason = null;
-            if (user.ActivatedAt is null && string.IsNullOrEmpty(user.PasswordHash)) await invitations.Enqueue(user, null, actor, token);
+            if (user.MustChangePassword && string.IsNullOrEmpty(user.PasswordHash))
+                await invitations.Enqueue(user, null, actor, token, replacesEmail: user.ActivatedAt is not null);
             return null;
         }, ct);
 
@@ -159,6 +178,12 @@ internal sealed class UserAdministration(IdentityDbContext db, IUnitOfWork unit,
             await invitations.Enqueue(user, null, actor, token);
             return null;
         }, ct);
+
+    private static string? MaskEmail(string? email) =>
+        email is { Length: > 0 } ? $"{email[0]}***@{email[(email.LastIndexOf('@') + 1)..]}" : null;
+
+    private static string? MaskPhone(string? phone) =>
+        phone is { Length: > 4 } ? "***" + phone[^4..] : phone is null ? null : "***";
 
     private Task<UserView> Mutate(Guid id, int version, OperationContext actor, string action, string? reason,
         Func<User, HashSet<string>, DateTimeOffset, CancellationToken, Task<object?>> update, CancellationToken ct) =>

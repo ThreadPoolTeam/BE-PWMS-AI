@@ -28,6 +28,7 @@ internal sealed class ProfileHandler(IdentityDbContext db, IUnitOfWork unit, Ide
         {
             var now = clock.GetUtcNow();
             var user = await queries.RequireActor(actor, now, token);
+            if (user.Version != request.Version) throw Errors.StaleVersion();
             var changed = user.PhoneNumber != RequestRules.Optional(request.PhoneNumber);
             var before = new { hasPhone = user.PhoneNumber is not null };
             user.PhoneNumber = RequestRules.Optional(request.PhoneNumber);

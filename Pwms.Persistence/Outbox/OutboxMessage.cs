@@ -2,7 +2,7 @@ namespace Pwms.Persistence.Outbox;
 
 public enum OutboxDestination { Mongo, Inbox, SignalR, Export, Mail }
 
-public enum OutboxState { Pending, Leased, Sent, Dead }
+public enum OutboxState { Pending, Leased, Sent, Dead, Skipped }
 
 /// <summary>An event waiting for delivery. Each destination has its own row, lease and retry count.</summary>
 public sealed class OutboxMessage

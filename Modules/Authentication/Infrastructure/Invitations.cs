@@ -10,7 +10,7 @@ internal sealed class Invitations(IdentityDbContext db, IOutbox outbox, TimeProv
 {
     public const string EventType = "ACCOUNT_INVITATION";
 
-    public async Task Enqueue(User user, Guid? importId, OperationContext actor, CancellationToken ct)
+    public async Task Enqueue(User user, Guid? importId, OperationContext actor, CancellationToken ct, bool replacesEmail = false)
     {
         var invitation = await db.Invitations.FindAsync([user.Id], ct);
         var jobId = Guid.CreateVersion7();
@@ -20,18 +20,30 @@ internal sealed class Invitations(IdentityDbContext db, IOutbox outbox, TimeProv
             db.Invitations.Add(invitation);
         }
 
+        invitation.ReplacesEmail = replacesEmail;
         invitation.DeliveryId = jobId;
         invitation.Status = AccountInvitation.Pending;
         invitation.Attempts = 0;
         invitation.QueuedAt = clock.GetUtcNow();
         invitation.SentAt = null;
         invitation.ExpiresAt = null;
-        if (user.PasswordHash is { Length: > 0 } prior)
-            db.PasswordHistory.Add(new PasswordHistory(Guid.CreateVersion7(), user.Id, prior, invitation.QueuedAt));
-        user.PasswordHash = string.Empty;
-        user.TemporaryPasswordExpiresAt = null;
+        ClearPassword(user, invitation.QueuedAt);
         await db.SaveChangesAsync(ct);
         await outbox.AddAsync(jobId, OutboxDestination.Mail, EventType, new UserMailRequest(user.Id, actor.TraceId), ct);
+    }
+
+    public async Task InvalidateTemporaryPassword(User user, DateTimeOffset now, CancellationToken ct)
+    {
+        ClearPassword(user, now);
+        await CancelPending(user.Id, ct);
+    }
+
+    private void ClearPassword(User user, DateTimeOffset now)
+    {
+        if (user.PasswordHash is { Length: > 0 } prior)
+            db.PasswordHistory.Add(new PasswordHistory(Guid.CreateVersion7(), user.Id, prior, now));
+        user.PasswordHash = string.Empty;
+        user.TemporaryPasswordExpiresAt = null;
     }
 
     public async Task EnqueueNewBatch(IReadOnlyCollection<User> users, Guid importId, OperationContext actor, CancellationToken ct)

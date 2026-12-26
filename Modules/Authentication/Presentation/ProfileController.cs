@@ -77,7 +77,7 @@ public sealed class ProfileController : IdentityController
     public async Task<IActionResult> Revoke(Guid id, [FromServices] IRevokeSession handler, CancellationToken ct)
     {
         await handler.Execute(id, Actor, ct);
-        if (id == Actor.SessionId) await SessionCookies.Clear(HttpContext);
+        if (id == Actor.SessionId) SessionCookies.Clear(HttpContext);
         return NoContent();
     }
 }

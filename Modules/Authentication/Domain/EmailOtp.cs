@@ -4,6 +4,7 @@ internal sealed class EmailOtp
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public Guid UserId { get; init; }
+    public Guid DeliveryId { get; init; }
     public required string Purpose { get; init; }
     public required string ProtectedCode { get; init; }
     public DateTimeOffset CreatedAt { get; init; }

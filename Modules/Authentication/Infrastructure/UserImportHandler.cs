@@ -51,6 +51,8 @@ internal sealed class UserImportHandler(IdentityDbContext db, IUnitOfWork unit, 
 
             await db.SaveChangesAsync(token);
             await invitations.EnqueueNewBatch(users, batch.Id, actor, token);
+            await audit.WriteImportedUsers(actor, batch.Id, users.Zip(accounts,
+                (user, row) => (user.Id, user.EmployeeCode, row.Roles)), token);
 
             await audit.Write(actor, "USERS_IMPORTED", "USER_IMPORT", batch.Id, token, after: new { batch.Total });
             return new UserImportResponse(batch.Id, batch.Total, preview);

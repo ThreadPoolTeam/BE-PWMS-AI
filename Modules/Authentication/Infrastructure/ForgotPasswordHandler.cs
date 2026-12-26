@@ -30,14 +30,21 @@ internal sealed class ForgotPasswordHandler(IdentityQueries queries,
 
             var now = clock.GetUtcNow();
             var ipSince = now.AddMinutes(-1);
-            var emailSince = now.AddHours(-1);
-            var counts = await infra.Database.SqlQuery<int>($"""
+            var recentlyRequested = await infra.Database.SqlQuery<int>($"""
                 SELECT 1 AS "Value" FROM infra.outbox
-                WHERE destination = 'MAIL' AND event_type = {EventType} AND created_at > {emailSince}
-                HAVING count(*) FILTER (WHERE payload->>'emailKey' = {emailKey}) >= 5
-                    OR count(*) FILTER (WHERE created_at > {ipSince} AND payload->>'ip' = {ip}) >= 10
+                WHERE destination = 'MAIL' AND event_type = 'PASSWORD_RESET_REQUESTED'
+                    AND payload->>'emailKey' = {emailKey} AND created_at > {ipSince}
+                LIMIT 1
                 """).AnyAsync(token);
-            if (counts) return false;
+            if (recentlyRequested) return false;
+
+            var recentIpCount = await infra.Database.SqlQuery<int>($"""
+                SELECT 1 AS "Value" FROM infra.outbox
+                WHERE destination = 'MAIL' AND event_type = 'PASSWORD_RESET_REQUESTED'
+                    AND payload->>'ip' = {ip} AND created_at > {ipSince}
+                LIMIT 10
+                """).CountAsync(token);
+            if (recentIpCount >= 10) return false;
 
             await outbox.AddAsync(Guid.CreateVersion7(), OutboxDestination.Mail, EventType,
                 new ResetRequestMessage(email, emailKey, ip, actor.TraceId), token);

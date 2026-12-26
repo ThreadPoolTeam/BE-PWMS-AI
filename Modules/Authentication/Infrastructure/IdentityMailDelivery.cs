@@ -15,6 +15,14 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
         unit.ExecuteAsync(async token =>
         {
             var now = clock.GetUtcNow();
+            var lease = await infra.Database.SqlQuery<int>($"""
+                SELECT 1 AS "Value" FROM infra.outbox
+                WHERE event_id = {job.EventId} AND destination = 'MAIL' AND state = 'LEASED'
+                  AND attempts = {job.Attempts} AND lease_until > {now}
+                FOR UPDATE
+                """).ToArrayAsync(token);
+            if (lease.Length == 0) return null;
+
             if (job.EventType == ForgotPasswordHandler.EventType)
             {
                 var request = Read<ResetRequestMessage>(job.Payload);
@@ -26,20 +34,21 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
                     OtpCodes.InvitationExpired(owner, now))
                     return null;
 
-                return await PrepareOtp(owner, OtpCodes.ResetPassword, now, token);
+                return await PrepareOtp(owner, OtpCodes.ResetPassword, job.EventId, now, token);
             }
 
             var userRequest = Read<UserMailRequest>(job.Payload);
             var user = await queries.LockUser(userRequest.UserId, token);
-            if (user is null) return null;
+            if (user is not { IsActive: true }) return null;
 
             if (job.EventType == OtpCodes.VerificationRequested)
-                return !user.IsActive || (user.EmailConfirmed && (!user.MustChangePassword || user.TemporaryPasswordExpiresAt is null))
-                    ? null : await PrepareOtp(user, OtpCodes.VerifyEmail, now, token);
+                return user.EmailConfirmed && (!user.MustChangePassword || user.TemporaryPasswordExpiresAt is null)
+                    ? null : await PrepareOtp(user, OtpCodes.VerifyEmail, job.EventId, now, token);
 
             var invite = await db.Invitations.FindAsync([user.Id], token);
             if (invite is null || invite.DeliveryId != job.EventId || invite.Status != AccountInvitation.Pending ||
-                user.ActivatedAt is not null) return null;
+                (user.ActivatedAt is not null && (!invite.ReplacesEmail ||
+                    await db.Sessions.AnyAsync(s => s.UserId == user.Id && s.CreatedAt >= invite.QueuedAt, token)))) return null;
 
             var temporaryPassword = passwords.IssueTemporary(user, now);
             invite.ExpiresAt = user.TemporaryPasswordExpiresAt;
@@ -55,10 +64,27 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
                 Tên đăng nhập: {user.UserName}
                 Mật khẩu tạm: {temporaryPassword}
                 Mật khẩu tạm có hiệu lực 72 giờ. Hãy xác thực email và đổi mật khẩu sau khi đăng nhập.
-                """);
+                """, user.Id);
         }, ct);
 
-    public Task Finish(OutboxMessage job, OutboxState state, bool sent, CancellationToken ct) =>
+    public async Task<bool> CanSend(OutboxMessage job, IdentityMail message, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        if (!await infra.Outbox.AnyAsync(m => m.EventId == job.EventId && m.Destination == job.Destination &&
+                m.State == OutboxState.Leased && m.Attempts == job.Attempts && m.LeaseUntil > now, ct))
+            return false;
+
+        if (!await db.Users.AnyAsync(u => u.Id == message.UserId && u.IsActive && u.Email == message.Email, ct))
+            return false;
+
+        return job.EventType == Invitations.EventType
+            ? await db.Invitations.AnyAsync(i => i.UserId == message.UserId && i.DeliveryId == job.EventId &&
+                i.Status == AccountInvitation.Pending, ct)
+            : await db.Otps.AnyAsync(x => x.UserId == message.UserId && x.DeliveryId == job.EventId &&
+                x.InvalidatedAt == null && x.ExpiresAt > now, ct);
+    }
+
+    public Task Finish(OutboxMessage job, OutboxState state, CancellationToken ct) =>
         unit.ExecuteAsync(async token =>
         {
             var now = clock.GetUtcNow();
@@ -66,12 +92,13 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
             if (job.EventType == ForgotPasswordHandler.EventType && state != OutboxState.Pending)
             {
                 var resetRequest = Read<ResetRequestMessage>(payload);
-                payload = JsonSerializer.Serialize(new { resetRequest.EmailKey, resetRequest.Ip, resetRequest.TraceId }, JsonSerializerOptions.Web);
+                payload = JsonSerializer.Serialize(new { resetRequest.EmailKey, resetRequest.Ip, resetRequest.TraceId },
+                    JsonSerializerOptions.Web);
             }
 
             var delay = TimeSpan.FromMinutes(Math.Max(1, job.Attempts));
             var updated = await infra.Outbox.Where(m => m.EventId == job.EventId && m.Destination == job.Destination &&
-                    m.State == OutboxState.Leased && m.Attempts == job.Attempts)
+                    m.State == OutboxState.Leased && m.Attempts == job.Attempts && m.LeaseUntil > now)
                 .ExecuteUpdateAsync(s => s.SetProperty(m => m.State, state)
                     .SetProperty(m => m.LeaseUntil, (DateTimeOffset?)null)
                     .SetProperty(m => m.Payload, payload)
@@ -81,6 +108,7 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
 
             var request = Read<UserMailRequest>(payload);
             await queries.LockUser(request.UserId, token);
+            var sent = state == OutboxState.Sent;
             var invitationStatus = sent ? AccountInvitation.Sent : AccountInvitation.Failed;
             var invitationUpdated = await db.Invitations.Where(i => i.UserId == request.UserId &&
                     i.DeliveryId == job.EventId && i.Status == AccountInvitation.Pending)
@@ -94,12 +122,12 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
             return updated;
         }, ct);
 
-    private async Task<IdentityMail?> PrepareOtp(User user, string purpose, DateTimeOffset now, CancellationToken ct)
+    private async Task<IdentityMail?> PrepareOtp(User user, string purpose, Guid deliveryId, DateTimeOffset now, CancellationToken ct)
     {
-        var otp = await codes.Issue(user, purpose, now, ct);
+        var otp = await codes.Issue(user, purpose, deliveryId, now, ct);
         if (otp is null) return null;
         var subject = purpose == OtpCodes.ResetPassword ? "Mã đặt lại mật khẩu PWMS" : "Mã xác thực email PWMS";
-        return new IdentityMail(user.Email!, subject, $"Mã xác thực: {otp}{Environment.NewLine}Mã có hiệu lực 10 phút.");
+        return new IdentityMail(user.Email!, subject, $"Mã xác thực: {otp}{Environment.NewLine}Mã có hiệu lực 10 phút.", user.Id);
     }
 
     private static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, JsonSerializerOptions.Web)

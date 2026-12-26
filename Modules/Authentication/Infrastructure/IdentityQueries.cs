@@ -50,7 +50,8 @@ internal sealed class IdentityQueries(IdentityDbContext db, ILookupNormalizer no
         var user = actor.UserId is { } id ? await LockUser(id, ct) : null;
         if (user is null || !user.IsActive || actor.SessionId is not { } sessionId ||
             !await db.Sessions.AnyAsync(s => s.Id == sessionId && s.UserId == user.Id &&
-                s.RevokedAt == null && s.ExpiresAt > now, ct))
+                s.RevokedAt == null && s.ExpiresAt > now &&
+                db.RefreshTokens.Any(t => t.SessionId == s.Id && t.UsedAt == null && t.ExpiresAt > now), ct))
             throw Errors.Forbidden();
         return user;
     }

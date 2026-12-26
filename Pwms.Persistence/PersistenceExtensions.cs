@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -36,7 +37,10 @@ public static class PersistenceExtensions
     {
         services.AddDbContext<TContext>((provider, options) => options
             .UseNpgsql(provider.GetRequiredService<DbSession>().Connection)
-            .UseSnakeCaseNamingConvention());
+            .UseSnakeCaseNamingConvention()
+            // Route errors can contain server-supplied messages. The API and workers log sanitized diagnostics.
+            .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.SaveChangesFailed, CoreEventId.QueryIterationFailed,
+                RelationalEventId.CommandError, RelationalEventId.ConnectionError, RelationalEventId.TransactionError)));
         services.AddSingleton(new ModuleDbContextRegistration(typeof(TContext)));
         return services;
     }

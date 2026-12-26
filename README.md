@@ -97,7 +97,7 @@ dotnet user-secrets set "Smtp:AllowPlaintext" "false" --project Pwms.Api
 
 API vẫn khởi động khi chưa cấu hình SMTP và ghi trạng thái tạm dừng gửi thư vào log.
 
-SMTP dev và database của test phải dùng cấu hình riêng. Khi chạy sau proxy, đặt `Security:TrustedProxies` thành danh sách địa chỉ IP proxy tin cậy. Khi triển khai nhiều tiến trình API, dùng chung kho khóa Data Protection bền vững và được mã hóa để duy trì cookie, CSRF và OTP.
+SMTP dev và database của test phải dùng cấu hình riêng. SMTP có thể nhận thư trước khi API kịp lưu trạng thái gửi. Sau lỗi không xác định được kết quả, lần thử lại có thể gửi thêm thư. Dùng thông tin trong thư mới nhất. Khi chạy sau proxy, đặt `Security:TrustedProxies` thành danh sách địa chỉ IP proxy tin cậy. Hiện giới hạn đăng nhập, OTP và import dùng cho một tiến trình API. Trước khi triển khai nhiều tiến trình, chuyển kiểm soát tần suất ra gateway tin cậy hoặc kho đếm dùng chung. Các tiến trình cũng cần kho khóa Data Protection dùng chung, bền vững và được mã hóa để duy trì cookie, CSRF và OTP.
 
 ### Tích hợp frontend
 
@@ -106,6 +106,7 @@ SMTP dev và database của test phải dùng cấu hình riêng. Khi chạy sau
 - Khi endpoint cần phiên trả `401`, lấy CSRF token mới và gọi `POST /auth/refresh` một lần dùng chung cho các yêu cầu đang chờ trong tab. Sau khi refresh thành công, lấy CSRF token mới rồi gửi lại yêu cầu ban đầu một lần. Khi gặp `409 REFRESH_ALREADY_ROTATED`, chờ tab khác cập nhật cookie rồi thử yêu cầu ban đầu. Nếu refresh trả `401`, chuyển về đăng nhập.
 - Sau đăng nhập, đọc `emailConfirmed` và `mustChangePassword` theo thứ tự. Trạng thái cần xác thực email dùng `POST /auth/email-verification/send` và `POST /auth/email-verification/confirm`. Sau đó gọi `PUT /profile/password` với `currentPassword`, `newPassword`, `confirmPassword`.
 - Quên mật khẩu có ba bước `POST /auth/forgot-password`, `POST /auth/forgot-password/verify-otp`, và `POST /auth/reset-password`. FE giữ `resetToken` trong bộ nhớ của luồng đặt lại cho đến khi gửi `resetToken`, `newPassword`, `confirmPassword`.
+- Khi lưu số điện thoại qua PUT /profile, gửi kèm ersion vừa đọc. Nếu nhận 409 VERSION_CONFLICT, tải lại hồ sơ trước khi lưu.
 - Tạo người dùng trả hồ sơ. Mật khẩu tạm được gửi qua thư mời. Import nhận tệp mẫu `.xlsx` và mặc định chỉ xem trước. Tạo thật với `dryRun=false` và theo dõi qua `GET /users/imports/{id}`.
 
 ## Test

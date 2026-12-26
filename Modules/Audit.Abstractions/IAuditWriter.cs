@@ -13,4 +13,5 @@ public sealed record AuditEntry(
 public interface IAuditWriter
 {
     Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken);
+    Task AppendBatchAsync(IReadOnlyCollection<AuditEntry> entries, CancellationToken cancellationToken);
 }
