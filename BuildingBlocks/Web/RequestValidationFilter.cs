@@ -27,11 +27,7 @@ internal sealed class RequestValidationFilter(IProblemDetailsService problems, R
         if (!context.ModelState.IsValid)
         {
             var status = BindingStatus(context.ModelState, request.Request);
-            await Reject(context, ApiProblemExtensions.Problem(status, errors: context.ModelState
-                .Where(e => e.Value!.Errors.Count > 0)
-                .GroupBy(e => Field(e.Key), StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, _ => new[] { "Giá trị không hợp lệ hoặc bị thiếu" },
-                    StringComparer.OrdinalIgnoreCase)));
+            await Reject(context, ApiProblemExtensions.Problem(status, errors: BindingErrors(context)));
             return;
         }
 
@@ -69,6 +65,22 @@ internal sealed class RequestValidationFilter(IProblemDetailsService problems, R
         return canHaveBody != false && exceptions.Any(e => e is UnsupportedContentTypeException) ? 415 : 400;
     }
 
-    private static string Field(string name) =>
-        name.Length == 0 || name == "$" ? "body" : JsonNamingPolicy.CamelCase.ConvertName(name.TrimStart('$', '.'));
+    private static Dictionary<string, string[]> BindingErrors(ActionExecutingContext context)
+    {
+        var bodyParameters = context.ActionDescriptor.Parameters.Where(p => p.BindingInfo?.BindingSource == BindingSource.Body)
+            .Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var entries = context.ModelState.Where(e => e.Value!.Errors.Count > 0).ToArray();
+        var hasSpecificError = entries.Any(e => !bodyParameters.Contains(e.Key));
+
+        return entries.Where(e => !hasSpecificError || !bodyParameters.Contains(e.Key))
+            .GroupBy(e => bodyParameters.Contains(e.Key) ? "body" : Field(e.Key), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, _ => new[] { "Giá trị không hợp lệ hoặc bị thiếu" }, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static string Field(string name)
+    {
+        var path = name.TrimStart('$', '.');
+        return path.Length == 0 ? "body"
+            : string.Join('.', path.Split('.').Select(JsonNamingPolicy.CamelCase.ConvertName));
+    }
 }

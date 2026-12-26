@@ -41,6 +41,16 @@ public sealed class ApiStartupTests : IDisposable
     }
 
     [Fact]
+    public async Task OpenApi_explains_that_logout_works_without_session_cookies()
+    {
+        using var client = CreateClient("Development");
+        var document = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json");
+        var action = document.GetProperty("paths").GetProperty("/api/v1/auth/logout").GetProperty("post");
+        Assert.Contains("thiếu cả hai cookie", action.GetProperty("description").GetString());
+        Assert.True(action.GetProperty("responses").TryGetProperty("204", out _));
+    }
+
+    [Fact]
     public async Task Ready_fails_when_database_is_unreachable()
     {
         var response = await CreateClient("Development").GetAsync("/health/ready");

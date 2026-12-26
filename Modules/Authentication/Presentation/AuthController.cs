@@ -9,6 +9,7 @@ using Authentication.Application.Features.SendEmailVerification;
 using Authentication.Application.Features.VerifyPasswordResetOtp;
 
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Authentication.Application;
@@ -51,6 +52,7 @@ public sealed class AuthController : IdentityController
     }
 
     [HttpPost("logout")]
+    [EndpointDescription("Có thể gọi lại khi phiên đã kết thúc. Với CSRF hợp lệ, kể cả khi thiếu cả hai cookie phiên, API trả 204 và gửi lệnh xóa cả hai cookie.")]
     [AllowAnonymous, AllowAccountSetup]
     [ProducesResponseType(204)]
     public async Task<IActionResult> Logout([FromServices] ILogout handler, CancellationToken ct)

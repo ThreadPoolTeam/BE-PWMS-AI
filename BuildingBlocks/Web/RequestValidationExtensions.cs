@@ -11,7 +11,13 @@ public static class RequestValidationExtensions
         ValidatorOptions.Global.LanguageManager = new VietnameseValidationMessages();
         builder.Services.AddScoped<RequestValidator>();
         builder.Services.AddModuleValidators(typeof(RequestValidationExtensions));
-        builder.AddMvcOptions(options => options.Filters.Add<RequestValidationFilter>(order: -3100));
+        builder.AddMvcOptions(options =>
+        {
+            options.ReturnHttpNotAcceptable = true;
+            options.RespectBrowserAcceptHeader = true;
+            options.Filters.Add<JsonAcceptCompatibilityFilter>();
+            options.Filters.Add<RequestValidationFilter>(order: -3100);
+        });
         builder.ConfigureApiBehaviorOptions(options =>
         {
             options.SuppressModelStateInvalidFilter = true;

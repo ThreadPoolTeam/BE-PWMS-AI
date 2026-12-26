@@ -70,7 +70,7 @@ public sealed class ProfileController : IdentityController
     [HttpGet("sessions")]
     [ProducesResponseType<PageResult<SessionView>>(200)]
     public Task<PageResult<SessionView>> Sessions([FromServices] IListSessions handler, CancellationToken ct,
-        [FromQuery] PagingRequest page) => handler.Execute(page.Page, page.PageSize, Actor, ct);
+        [FromQuery] PagingRequest pagination) => handler.Execute(pagination.Page, pagination.PageSize, Actor, ct);
 
     [HttpDelete("sessions/{id}")]
     [ProducesResponseType(204)]

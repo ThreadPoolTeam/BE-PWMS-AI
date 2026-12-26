@@ -203,12 +203,14 @@ internal sealed class TestBrowser(HttpClient client) : IDisposable
     public async Task<HttpResponseMessage> Write(HttpMethod method, string path, object? body = null, string? csrf = null) =>
         await Request(method, path, body is null ? null : JsonContent.Create(body), csrf ?? await Csrf());
 
-    public async Task<HttpResponseMessage> Request(HttpMethod method, string path, HttpContent? content = null, string? csrf = null)
+    public async Task<HttpResponseMessage> Request(HttpMethod method, string path, HttpContent? content = null,
+        string? csrf = null, string? accept = null)
     {
         using var request = new HttpRequestMessage(method, new Uri(client.BaseAddress!, "/api/v1" + path)) { Content = content };
         var cookies = _cookies.GetCookieHeader(request.RequestUri!);
         if (cookies.Length > 0) request.Headers.Add("Cookie", cookies);
         if (csrf is not null) request.Headers.Add("X-CSRF-TOKEN", csrf);
+        if (accept is not null) request.Headers.Add("Accept", accept);
         var response = await client.SendAsync(request);
         if (response.Headers.TryGetValues("Set-Cookie", out var values))
             foreach (var cookie in values) _cookies.SetCookies(request.RequestUri!, cookie);

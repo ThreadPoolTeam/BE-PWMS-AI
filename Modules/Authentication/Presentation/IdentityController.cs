@@ -11,6 +11,7 @@ namespace Authentication.Presentation;
 [ProducesResponseType<ProblemDetails>(401)]
 [ProducesResponseType<ProblemDetails>(403)]
 [ProducesResponseType<ProblemDetails>(404)]
+[ProducesResponseType<ProblemDetails>(406)]
 [ProducesResponseType<ProblemDetails>(409)]
 [ProducesResponseType<ProblemDetails>(413)]
 [ProducesResponseType<ProblemDetails>(415)]

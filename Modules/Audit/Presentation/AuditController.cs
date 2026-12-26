@@ -18,6 +18,7 @@ namespace Audit.Presentation;
 [ProducesResponseType<ProblemDetails>(401)]
 [ProducesResponseType<ProblemDetails>(403)]
 [ProducesResponseType<ProblemDetails>(404)]
+[ProducesResponseType<ProblemDetails>(406)]
 [ProducesResponseType<ProblemDetails>(422)]
 public sealed class AuditController : ControllerBase
 {
