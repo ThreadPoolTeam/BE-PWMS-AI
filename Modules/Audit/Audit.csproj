@@ -1,10 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Audit.Abstractions/Audit.Abstractions.csproj" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../BuildingBlocks/BuildingBlocks.csproj" />
     <ProjectReference Include="../../Pwms.Persistence/Pwms.Persistence.csproj" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
+    <ProjectReference Include="../Audit.Abstractions/Audit.Abstractions.csproj" />
   </ItemGroup>
 </Project>

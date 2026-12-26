@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/Modules/">
     <Project Path="Modules/AiAssistant/AiAssistant.csproj" />
+    <Project Path="Modules/Audit.Abstractions/Audit.Abstractions.csproj" />
     <Project Path="Modules/Audit/Audit.csproj" />
     <Project Path="Modules/Authentication/Authentication.csproj" />
     <Project Path="Modules/Contracts/Contracts.csproj" />
