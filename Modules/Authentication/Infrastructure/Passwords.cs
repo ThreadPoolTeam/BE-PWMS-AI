@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Authentication.Infrastructure;
 
-internal sealed class Passwords(IdentityDbContext db, IPasswordHasher<User> hasher)
+internal sealed class Passwords(IdentityDbContext db, IPasswordHasher<User> hasher, OtpCodes codes)
 {
     public PasswordVerificationResult Verify(User user, string hash, string password) =>
         hasher.VerifyHashedPassword(user, hash, password);
@@ -30,6 +30,7 @@ internal sealed class Passwords(IdentityDbContext db, IPasswordHasher<User> hash
 
         Replace(user, candidate, now, temporary: false);
         await InvalidateResetTokens(user.Id, now, ct);
+        await codes.Invalidate(user.Id, now, ct);
     }
 
     public string IssueTemporary(User user, DateTimeOffset now)

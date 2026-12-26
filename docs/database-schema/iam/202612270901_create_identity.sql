@@ -64,6 +64,7 @@ CREATE TABLE iam.user_sessions (
     user_id uuid NOT NULL REFERENCES iam.users,
     created_at timestamptz NOT NULL,
     expires_at timestamptz NOT NULL,
+    email_verified_at timestamptz,
     revoked_at timestamptz,
     revocation_reason text,
     ip varchar(45),

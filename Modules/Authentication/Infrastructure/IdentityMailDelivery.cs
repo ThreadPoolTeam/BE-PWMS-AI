@@ -34,7 +34,8 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
             if (user is null) return null;
 
             if (job.EventType == OtpCodes.VerificationRequested)
-                return user.EmailConfirmed || !user.IsActive ? null : await PrepareOtp(user, OtpCodes.VerifyEmail, now, token);
+                return !user.IsActive || (user.EmailConfirmed && (!user.MustChangePassword || user.TemporaryPasswordExpiresAt is null))
+                    ? null : await PrepareOtp(user, OtpCodes.VerifyEmail, now, token);
 
             var invite = await db.Invitations.FindAsync([user.Id], token);
             if (invite is null || invite.DeliveryId != job.EventId || invite.Status != AccountInvitation.Pending ||

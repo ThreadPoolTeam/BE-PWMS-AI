@@ -20,7 +20,7 @@ internal sealed class ProfileHandler(IdentityDbContext db, IUnitOfWork unit, Ide
     {
         var id = actor.UserId!.Value;
         var view = await directory.Get(id, ct);
-        return view with { Permissions = await queries.UserPermissions(id, ct) };
+        return view with { Permissions = await queries.UserPermissions(id, ct), EmailConfirmed = actor.EmailVerified };
     }
 
     public Task<UserView> Execute(UpdateProfileRequest request, OperationContext actor, CancellationToken ct) =>
@@ -44,9 +44,11 @@ internal sealed class ProfileHandler(IdentityDbContext db, IUnitOfWork unit, Ide
         {
             var now = clock.GetUtcNow();
             var user = await queries.RequireActor(actor, now, token);
-            if (!user.EmailConfirmed) throw new AppException(403, IdentityCodes.EmailVerificationRequired, "Cần xác thực email");
+
             var policy = await queries.Policy(token);
             var current = await db.Sessions.SingleAsync(s => s.Id == actor.SessionId, token);
+            if (!current.IsEmailVerified(user))
+                throw new AppException(403, IdentityCodes.EmailVerificationRequired, "Cần xác thực email");
             if (passwords.Verify(user, user.PasswordHash!, request.CurrentPassword) == PasswordVerificationResult.Failed)
             {
                 current.FailedPasswordChangeTimes = [.. current.FailedPasswordChangeTimes.Where(t => t > now.AddMinutes(-15)), now];

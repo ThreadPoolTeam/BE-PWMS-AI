@@ -22,7 +22,8 @@ public abstract class IdentityController : ControllerBase
         IdClaim(User, ClaimTypes.NameIdentifier), IdClaim(User, Access.SessionClaim), User.Identity?.Name,
         HttpContext.Connection.RemoteIpAddress?.MapToIPv4IfMapped().ToString(),
         Limit(Request.Headers.UserAgent.ToString(), 512),
-        Activity.Current?.TraceId.ToString() ?? HttpContext.TraceIdentifier);
+        Activity.Current?.TraceId.ToString() ?? HttpContext.TraceIdentifier,
+        !User.HasClaim(Access.EmailVerificationClaim, "true"));
 
     protected void NoStore() => Response.Headers.CacheControl = "no-store";
 

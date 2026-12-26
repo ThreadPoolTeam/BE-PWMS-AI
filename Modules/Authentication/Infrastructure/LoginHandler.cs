@@ -58,11 +58,12 @@ internal sealed class LoginHandler(IdentityDbContext db, IdentityQueries queries
 
             user.ClearLockout();
             user.ActivatedAt ??= now;
-            if (!user.EmailConfirmed) await codes.QueueVerification(user.Id, subject, token);
+
             if (verification == PasswordVerificationResult.SuccessRehashNeeded)
                 passwords.UpgradeHash(user, request.Password!);
 
             var session = sessions.Create(user, actor, policy, now);
+            if (!session.IsEmailVerified(user)) await codes.QueueVerification(user.Id, subject, token);
             var (_, issued) = sessions.Issue(user, session, policy, now);
             await db.SaveChangesAsync(token);
             await audit.Write(subject, "LOGIN", "SESSION", session.Id, token, after: new { session.ExpiresAt });

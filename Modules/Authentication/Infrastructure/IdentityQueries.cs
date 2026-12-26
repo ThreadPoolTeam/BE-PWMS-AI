@@ -36,6 +36,7 @@ internal sealed class IdentityQueries(IdentityDbContext db, ILookupNormalizer no
             SELECT EXISTS (
                 SELECT membership.user_id FROM iam.user_roles membership
                 JOIN iam.users owner ON owner.id = membership.user_id AND owner.is_active
+                    AND owner.email_confirmed AND NOT owner.must_change_password
                 JOIN iam.roles role ON role.id = membership.role_id AND role.is_active
                 JOIN iam.role_permissions grant_row ON grant_row.role_id = role.id
                 JOIN iam.permissions permission ON permission.id = grant_row.permission_id

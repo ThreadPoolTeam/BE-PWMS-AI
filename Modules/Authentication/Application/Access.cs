@@ -15,7 +15,7 @@ public static class Access
 }
 
 public sealed record OperationContext(
-    Guid? UserId, Guid? SessionId, string? Name, string? Ip, string? UserAgent, string TraceId);
+    Guid? UserId, Guid? SessionId, string? Name, string? Ip, string? UserAgent, string TraceId, bool EmailVerified = true);
 
 public sealed record SessionGrant(
     Guid UserId, Guid SessionId, string RefreshToken, DateTimeOffset AccessExpiresAt, DateTimeOffset RefreshExpiresAt,

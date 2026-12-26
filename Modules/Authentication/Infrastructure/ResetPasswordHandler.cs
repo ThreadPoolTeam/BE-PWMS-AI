@@ -8,7 +8,7 @@ using Pwms.Persistence;
 namespace Authentication.Infrastructure;
 
 internal sealed class ResetPasswordHandler(IdentityDbContext db, IdentityQueries queries, IUnitOfWork unit,
-    Passwords passwords, Sessions sessions, IdentityAudit audit, OtpCodes codes,
+    Passwords passwords, Sessions sessions, IdentityAudit audit,
     TimeProvider clock) : IResetPassword
 {
     public async Task Execute(ResetPasswordRequest request, OperationContext actor, CancellationToken ct)
@@ -31,7 +31,6 @@ internal sealed class ResetPasswordHandler(IdentityDbContext db, IdentityQueries
             await passwords.Change(user, request.NewPassword, request.ConfirmPassword, await queries.Policy(token), now, token);
             user.EmailConfirmed = true;
             user.ActivatedAt ??= now;
-            await codes.Invalidate(user.Id, now, token);
             user.Touch(now);
             await sessions.Revoke(user.Id, now, "PASSWORD_RESET", token);
             await db.SaveChangesAsync(token);

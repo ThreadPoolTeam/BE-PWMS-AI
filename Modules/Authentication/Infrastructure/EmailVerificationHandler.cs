@@ -10,7 +10,7 @@ using Pwms.Persistence;
 namespace Authentication.Infrastructure;
 
 internal sealed class EmailVerificationHandler(IdentityDbContext db, IdentityQueries queries,
-    IUnitOfWork unit, OtpCodes codes, Passwords passwords, IdentityAudit audit, TimeProvider clock)
+    IUnitOfWork unit, OtpCodes codes, Passwords passwords, Sessions sessions, IdentityAudit audit, TimeProvider clock)
     : ISendEmailVerification, IConfirmEmailVerification, IVerifyPasswordResetOtp
 {
     public async Task Execute(OperationContext actor, CancellationToken ct)
@@ -18,7 +18,8 @@ internal sealed class EmailVerificationHandler(IdentityDbContext db, IdentityQue
         var retryAfter = await unit.ExecuteAsync(async token =>
         {
             var user = await queries.RequireActor(actor, clock.GetUtcNow(), token);
-            return user.EmailConfirmed ? null : await codes.QueueVerification(user.Id, actor, token);
+            var session = await db.Sessions.SingleAsync(s => s.Id == actor.SessionId, token);
+            return session.IsEmailVerified(user) ? null : await codes.QueueVerification(user.Id, actor, token);
         }, ct);
         if (retryAfter is { } seconds)
             throw new BuildingBlocks.Exceptions.AppException(429, ApiCodes.TooManyRequests, "Vui lòng chờ trước khi gửi lại mã")
@@ -33,13 +34,17 @@ internal sealed class EmailVerificationHandler(IdentityDbContext db, IdentityQue
         {
             var now = clock.GetUtcNow();
             var user = await queries.RequireActor(actor, now, token);
-            if (user.EmailConfirmed || !await codes.Consume(user.Id, OtpCodes.VerifyEmail, request.Otp, token))
+            var session = await db.Sessions.SingleAsync(s => s.Id == actor.SessionId, token);
+            if (session.IsEmailVerified(user) || !await codes.Consume(user.Id, OtpCodes.VerifyEmail, request.Otp, token))
                 return false;
+            var verifiedBefore = user.EmailConfirmed;
             user.EmailConfirmed = true;
+            session.ConfirmEmail(now);
+            await sessions.Revoke(user.Id, now, "EMAIL_VERIFIED_IN_OTHER_SESSION", token, session.Id);
             user.Touch(now);
             await db.SaveChangesAsync(token);
             await audit.Write(actor, "EMAIL_VERIFIED", "USER", user.Id, token,
-                new { emailConfirmed = false }, new { user.EmailConfirmed });
+                new { emailConfirmed = verifiedBefore }, new { user.EmailConfirmed });
             return true;
         }, ct);
         if (!verified) throw OtpCodes.Invalid();
