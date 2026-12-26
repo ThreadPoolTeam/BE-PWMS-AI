@@ -1,3 +1,4 @@
+using System.Data.Common;
 using BuildingBlocks.Exceptions;
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
@@ -13,28 +14,27 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problems, ILogger
     {
         var problem = exception switch
         {
-            AppException e => Create(e.Status, e.Code, e.Message),
-            ValidationException e => CreateValidation(e),
-            BadHttpRequestException e => Create(e.StatusCode, "BAD_REQUEST", "Yêu cầu không hợp lệ"),
-            _ => Create(StatusCodes.Status500InternalServerError, "INTERNAL_ERROR", "Hệ thống gặp lỗi, vui lòng thử lại"),
+            AppException e => ApiProblemExtensions.Problem(e.Status, e.Code, e.Message, e.Errors),
+            ValidationException e => RequestValidationFilter.ValidationProblem(e.Errors),
+            BadHttpRequestException e => ApiProblemExtensions.Problem(e.StatusCode),
+            _ when IsUniqueViolation(exception) => ApiProblemExtensions.Problem(409, ApiCodes.Duplicate,
+                "Thông tin định danh đã tồn tại"),
+            _ => ApiProblemExtensions.Problem(500),
         };
 
-        // Never send exception details to the client; the trace id links the response to this log entry.
-        if (problem.Status >= 500) logger.LogError(exception, "Unhandled exception");
+        if (exception is AppException { Details: { } details })
+            foreach (var entry in details) problem.Extensions[entry.Key] = entry.Value;
+
+        if (problem.Status is >= 500)
+            logger.LogError("Unhandled API failure ({ExceptionType})", exception.GetType().Name);
+
+        if (problem.Status == 429 && !context.Response.Headers.ContainsKey("Retry-After"))
+            context.Response.Headers.RetryAfter = "60";
 
         context.Response.StatusCode = problem.Status!.Value;
         return await problems.TryWriteAsync(new ProblemDetailsContext { HttpContext = context, ProblemDetails = problem });
     }
 
-    private static ProblemDetails Create(int status, string code, string title) =>
-        new() { Status = status, Title = title, Extensions = { ["code"] = code } };
-
-    private static ProblemDetails CreateValidation(ValidationException exception)
-    {
-        var problem = Create(StatusCodes.Status422UnprocessableEntity, "VALIDATION_FAILED", "Dữ liệu chưa hợp lệ");
-        problem.Extensions["errors"] = exception.Errors
-            .GroupBy(e => char.ToLowerInvariant(e.PropertyName[0]) + e.PropertyName[1..])
-            .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToArray());
-        return problem;
-    }
+    private static bool IsUniqueViolation(Exception failure) =>
+        failure.GetBaseException() is DbException { SqlState: "23505" };
 }
