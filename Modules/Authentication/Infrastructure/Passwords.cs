@@ -7,10 +7,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Authentication.Infrastructure;
 
-internal sealed class Passwords(IdentityDbContext db, IPasswordHasher<User> hasher, OtpCodes codes)
+internal sealed class Passwords(IdentityDbContext db, IPasswordHasher<User> hasher, OtpCodes codes, DummyPassword dummy) : IIdentityPasswords
 {
     public PasswordVerificationResult Verify(User user, string hash, string password) =>
         hasher.VerifyHashedPassword(user, hash, password);
+
+    public PasswordVerificationResult VerifyLogin(User? user, string password) =>
+        Verify(user ?? dummy.User, string.IsNullOrEmpty(user?.PasswordHash) ? dummy.Hash : user.PasswordHash, password);
 
     public void UpgradeHash(User user, string password) => user.PasswordHash = hasher.HashPassword(user, password);
 

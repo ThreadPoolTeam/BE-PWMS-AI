@@ -12,17 +12,15 @@ using Pwms.Persistence.Outbox;
 
 namespace Authentication.Infrastructure;
 
-internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider protection, IOutbox outbox, TimeProvider clock, ILogger<OtpCodes> logger)
+internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider protection, IOutbox outbox, TimeProvider clock, ILogger<OtpCodes> logger) : IIdentityOtp
 {
-    public const string VerifyEmail = "VERIFY_EMAIL";
-    public const string ResetPassword = "RESET_PASSWORD";
     public const string VerificationRequested = "EMAIL_VERIFICATION_REQUESTED";
     private readonly IDataProtector _protector = protection.CreateProtector("PWMS.EmailOtp.v1");
 
     public async Task<int?> QueueVerification(Guid userId, OperationContext actor, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var nextIssue = await NextIssue(userId, VerifyEmail, now, ct);
+        var nextIssue = await NextIssue(userId, EmailOtp.VerifyEmail, now, ct);
         var since = now.AddSeconds(-60);
         var id = userId.ToString();
         var queuedAt = await db.Database.SqlQuery<DateTimeOffset?>($"""
@@ -91,6 +89,19 @@ internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider pro
         db.Otps.Where(x => x.UserId == userId && x.InvalidatedAt == null && (purpose == null || x.Purpose == purpose))
             .ExecuteUpdateAsync(p => p.SetProperty(x => x.InvalidatedAt, now), ct);
 
+    public Task<Guid?> FindResetUser(string normalizedEmail, CancellationToken ct) =>
+        db.Users.AsNoTracking().Where(u => u.NormalizedEmail == normalizedEmail && u.IsActive)
+            .Select(u => (Guid?)u.Id).SingleOrDefaultAsync(ct);
+
+    public Task<Guid?> FindResetOwner(byte[] hash, CancellationToken ct) =>
+        db.ResetTokens.AsNoTracking().Where(t => t.Hash == hash).Select(t => (Guid?)t.UserId).SingleOrDefaultAsync(ct);
+
+    public Task<bool> IsResetTokenActive(byte[] hash, DateTimeOffset now, CancellationToken ct) =>
+        db.ResetTokens.AnyAsync(t => t.Hash == hash && t.InvalidatedAt == null && t.ExpiresAt > now, ct);
+
+    public void AddResetToken(Guid userId, byte[] hash, DateTimeOffset expiresAt) =>
+        db.ResetTokens.Add(new PasswordResetToken { UserId = userId, Hash = hash, ExpiresAt = expiresAt });
+
     private string? ReadCode(EmailOtp code, DateTimeOffset now)
     {
         try { return _protector.Unprotect(code.ProtectedCode); }
@@ -113,11 +124,7 @@ internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider pro
         return cooldownEnds > hourlyLimitEnds ? cooldownEnds : hourlyLimitEnds;
     }
 
-    public static bool InvitationExpired(User user, DateTimeOffset now) =>
-        user.ActivatedAt is null && user.MustChangePassword &&
-        (string.IsNullOrEmpty(user.PasswordHash) || user.TemporaryPasswordExpiresAt <= now);
 
-    public static AppException Invalid() => new(422, IdentityCodes.OtpInvalid, "Mã xác thực không đúng hoặc đã hết hạn");
 }
 
 internal sealed record UserMailRequest(Guid UserId, string TraceId);

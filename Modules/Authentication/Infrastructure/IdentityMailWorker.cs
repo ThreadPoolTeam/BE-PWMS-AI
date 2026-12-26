@@ -22,7 +22,7 @@ internal sealed class IdentityMailWorker(IServiceScopeFactory scopes, IIdentityM
         return Task.WhenAll(
             cleanup,
             Process([Invitations.EventType], stoppingToken),
-            Process([ForgotPasswordHandler.EventType, OtpCodes.VerificationRequested], stoppingToken));
+            Process([PasswordResetQueue.EventType, OtpCodes.VerificationRequested], stoppingToken));
     }
 
     private async Task ExpireRecoveryRequests(CancellationToken stoppingToken)
@@ -41,7 +41,7 @@ internal sealed class IdentityMailWorker(IServiceScopeFactory scopes, IIdentityM
                     WITH expired AS (
                         SELECT event_id, destination FROM infra.outbox
                         WHERE destination = 'MAIL'
-                          AND event_type IN ({ForgotPasswordHandler.EventType}, {OtpCodes.VerificationRequested})
+                          AND event_type IN ({PasswordResetQueue.EventType}, {OtpCodes.VerificationRequested})
                           AND created_at <= {pendingCutoff}
                           AND (state = 'PENDING' OR (state = 'LEASED' AND lease_until <= {now}))
                         ORDER BY created_at LIMIT 500 FOR UPDATE SKIP LOCKED
@@ -52,7 +52,7 @@ internal sealed class IdentityMailWorker(IServiceScopeFactory scopes, IIdentityM
                     WITH old AS (
                         SELECT event_id, destination FROM infra.outbox
                         WHERE destination = 'MAIL'
-                          AND event_type IN ({ForgotPasswordHandler.EventType}, {OtpCodes.VerificationRequested})
+                          AND event_type IN ({PasswordResetQueue.EventType}, {OtpCodes.VerificationRequested})
                           AND created_at <= {retentionCutoff} AND state IN ('SENT', 'SKIPPED', 'DEAD')
                           AND payload ?| array['email', 'emailKey', 'ip', 'userId']
                         ORDER BY created_at LIMIT 500 FOR UPDATE SKIP LOCKED

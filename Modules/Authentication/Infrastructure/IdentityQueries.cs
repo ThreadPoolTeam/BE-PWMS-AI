@@ -3,17 +3,27 @@ using Authentication.Domain;
 using Authentication.Infrastructure.Configurations;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using System.Text.Json;
+
 
 namespace Authentication.Infrastructure;
 
-internal sealed class IdentityQueries(IdentityDbContext db, ILookupNormalizer normalizer)
+internal sealed class IdentityQueries(IdentityDbContext db, ILookupNormalizer normalizer) : IIdentityAccounts
 {
     private const long AdministrationLock = 71049001;
-    public const string SecurityKey = "security";
+
 
     public Task LockAdministration(CancellationToken ct) =>
         db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({AdministrationLock})", ct);
+
+    public Task<User?> LookupLogin(string normalizedName, CancellationToken ct) =>
+        db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.NormalizedUserName == normalizedName, ct);
+
+    public Task<string?> AvatarKey(Guid userId, CancellationToken ct) => db.Users.AsNoTracking()
+        .Where(u => u.Id == userId).Select(u => u.AvatarKey).SingleOrDefaultAsync(ct);
+
+    public Task Save(CancellationToken ct) => db.SaveChangesAsync(ct);
+
+    public Task CheckConnection(CancellationToken ct) => db.Database.ExecuteSqlRawAsync("SELECT 1", ct);
 
     public Task<User?> LockUser(Guid userId, CancellationToken ct) => db.Users
         .FromSqlInterpolated($"SELECT * FROM iam.users WHERE id = {userId} FOR UPDATE")
@@ -57,13 +67,9 @@ internal sealed class IdentityQueries(IdentityDbContext db, ILookupNormalizer no
     }
 
     public Task<Setting> CurrentSetting(CancellationToken ct) => db.Settings.AsNoTracking()
-        .Where(s => s.Key == SecurityKey).OrderByDescending(s => s.Version).FirstAsync(ct);
+        .Where(s => s.Key == SecurityRevision.Key).OrderByDescending(s => s.Version).FirstAsync(ct);
 
-    public async Task<SecurityPolicy> Policy(CancellationToken ct) => ReadPolicy(await CurrentSetting(ct));
-
-    public static SecurityPolicy ReadPolicy(Setting setting) =>
-        JsonSerializer.Deserialize<SecurityPolicy>(setting.ValueJson, JsonSerializerOptions.Web)
-        ?? throw new InvalidOperationException("Security settings are empty.");
+    public async Task<SecurityPolicy> Policy(CancellationToken ct) => SecurityRevision.ReadPolicy(await CurrentSetting(ct));
 
     public string NormalizeName(string value) => normalizer.NormalizeName(value.Trim())!;
     public string NormalizeEmail(string value) => normalizer.NormalizeEmail(value.Trim())!;

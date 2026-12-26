@@ -1,11 +1,12 @@
 using Authentication.Application;
+using Authentication.Application.Features.ListSessions;
 using Authentication.Domain;
 using Authentication.Infrastructure.Configurations;
 using Microsoft.EntityFrameworkCore;
 
 namespace Authentication.Infrastructure;
 
-internal sealed class Sessions(IdentityDbContext db, IdentityQueries queries, TimeProvider clock)
+internal sealed class Sessions(IdentityDbContext db, IdentityQueries queries, TimeProvider clock) : IIdentitySessions
 {
     public async Task<SessionIdentity?> Read(Guid userId, Guid sessionId, CancellationToken ct)
     {
@@ -54,6 +55,40 @@ internal sealed class Sessions(IdentityDbContext db, IdentityQueries queries, Ti
         db.Sessions.Where(s => s.UserId == userId && s.RevokedAt == null && s.Id != keep)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now)
                 .SetProperty(x => x.RevocationReason, reason), ct);
+
+    public async Task<RefreshOwner?> LocateRefreshOwner(byte[] hash, CancellationToken ct)
+    {
+        var owner = await (from refresh in db.RefreshTokens.AsNoTracking()
+                           join session in db.Sessions.AsNoTracking() on refresh.SessionId equals session.Id
+                           where refresh.Hash == hash
+                           select new { session.UserId, session.Id }).SingleOrDefaultAsync(ct);
+        return owner is null ? null : new RefreshOwner(owner.UserId, owner.Id);
+    }
+
+    public Task<RefreshToken> LockRefresh(byte[] hash, CancellationToken ct) =>
+        db.RefreshTokens.FromSqlInterpolated($"SELECT * FROM iam.refresh_tokens WHERE hash = {hash} FOR UPDATE").SingleAsync(ct);
+
+    public Task<RefreshToken> ReadRefresh(Guid sessionId, byte[] hash, CancellationToken ct) =>
+        db.RefreshTokens.AsNoTracking().SingleAsync(t => t.SessionId == sessionId && t.Hash == hash, ct);
+
+    public Task<bool> IsCurrentRefresh(Guid? tokenId, Guid sessionId, DateTimeOffset now, CancellationToken ct) =>
+        db.RefreshTokens.AnyAsync(t => t.Id == tokenId && t.SessionId == sessionId && t.UsedAt == null && t.ExpiresAt > now, ct);
+
+    public Task<UserSession?> Find(Guid sessionId, Guid userId, CancellationToken ct) =>
+        db.Sessions.SingleOrDefaultAsync(s => s.Id == sessionId && s.UserId == userId, ct);
+
+    public async Task<PageResult<SessionView>> List(Guid userId, Guid? currentSessionId, int page, int pageSize,
+        CancellationToken ct)
+    {
+        var query = db.Sessions.AsNoTracking().Where(s => s.UserId == userId);
+        var items = await query.OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(s => new SessionView(s.Id, s.CreatedAt, s.ExpiresAt,
+                db.RefreshTokens.Where(t => t.SessionId == s.Id && t.UsedAt == null)
+                    .Select(t => (DateTimeOffset?)t.ExpiresAt).Max(),
+                s.RevokedAt, s.Ip, s.UserAgent, s.Id == currentSessionId)).ToArrayAsync(ct);
+        return new PageResult<SessionView>(items, await query.CountAsync(ct), page, pageSize);
+    }
 
     private static DateTimeOffset Earlier(DateTimeOffset left, DateTimeOffset right) => left <= right ? left : right;
 }

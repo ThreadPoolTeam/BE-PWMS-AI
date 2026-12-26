@@ -23,7 +23,7 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
                 """).ToArrayAsync(token);
             if (lease.Length == 0) return null;
 
-            if (job.EventType == ForgotPasswordHandler.EventType)
+            if (job.EventType == PasswordResetQueue.EventType)
             {
                 var request = Read<ResetRequestMessage>(job.Payload);
                 var id = await db.Users.AsNoTracking().Where(u => u.NormalizedEmail == request.Email && u.IsActive)
@@ -31,10 +31,10 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
                 if (id is null) return null;
                 var owner = await queries.LockUser(id.Value, token);
                 if (owner is not { IsActive: true } || owner.NormalizedEmail != request.Email ||
-                    OtpCodes.InvitationExpired(owner, now))
+                    owner.InvitationExpired(now))
                     return null;
 
-                return await PrepareOtp(owner, OtpCodes.ResetPassword, job.EventId, now, token);
+                return await PrepareOtp(owner, EmailOtp.ResetPassword, job.EventId, now, token);
             }
 
             var userRequest = Read<UserMailRequest>(job.Payload);
@@ -43,7 +43,7 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
 
             if (job.EventType == OtpCodes.VerificationRequested)
                 return user.EmailConfirmed && (!user.MustChangePassword || user.TemporaryPasswordExpiresAt is null)
-                    ? null : await PrepareOtp(user, OtpCodes.VerifyEmail, job.EventId, now, token);
+                    ? null : await PrepareOtp(user, EmailOtp.VerifyEmail, job.EventId, now, token);
 
             var invite = await db.Invitations.FindAsync([user.Id], token);
             if (invite is null || invite.DeliveryId != job.EventId || invite.Status != AccountInvitation.Pending ||
@@ -89,7 +89,7 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
         {
             var now = clock.GetUtcNow();
             var payload = job.Payload;
-            if (job.EventType == ForgotPasswordHandler.EventType && state != OutboxState.Pending)
+            if (job.EventType == PasswordResetQueue.EventType && state != OutboxState.Pending)
             {
                 var resetRequest = Read<ResetRequestMessage>(payload);
                 payload = JsonSerializer.Serialize(new { resetRequest.EmailKey, resetRequest.Ip, resetRequest.TraceId },
@@ -126,7 +126,7 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
     {
         var otp = await codes.Issue(user, purpose, deliveryId, now, ct);
         if (otp is null) return null;
-        var subject = purpose == OtpCodes.ResetPassword ? "Mã đặt lại mật khẩu PWMS" : "Mã xác thực email PWMS";
+        var subject = purpose == EmailOtp.ResetPassword ? "Mã đặt lại mật khẩu PWMS" : "Mã xác thực email PWMS";
         return new IdentityMail(user.Email!, subject, $"Mã xác thực: {otp}{Environment.NewLine}Mã có hiệu lực 10 phút.", user.Id);
     }
 

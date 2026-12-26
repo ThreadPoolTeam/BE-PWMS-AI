@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using Authentication.Application;
-using Authentication.Infrastructure;
+
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
@@ -66,7 +66,7 @@ internal static class SessionCookies
     };
 }
 
-internal sealed class SessionCookieEvents(Sessions sessions) : CookieAuthenticationEvents
+internal sealed class SessionCookieEvents(IIdentitySessions sessions) : CookieAuthenticationEvents
 {
     public override async Task ValidatePrincipal(CookieValidatePrincipalContext context)
     {

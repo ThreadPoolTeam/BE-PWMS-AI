@@ -6,7 +6,7 @@ using Pwms.Persistence.Outbox;
 
 namespace Authentication.Infrastructure;
 
-internal sealed class Invitations(IdentityDbContext db, IOutbox outbox, TimeProvider clock)
+internal sealed class Invitations(IdentityDbContext db, IOutbox outbox, TimeProvider clock) : IAccountInvitations
 {
     public const string EventType = "ACCOUNT_INVITATION";
 
@@ -58,6 +58,9 @@ internal sealed class Invitations(IdentityDbContext db, IOutbox outbox, TimeProv
         await outbox.AddBatchAsync(invitations.Select(item => new OutboxEvent(item.DeliveryId,
             OutboxDestination.Mail, EventType, new UserMailRequest(item.UserId, actor.TraceId))).ToArray(), ct);
     }
+
+    public Task<bool> IsCoolingDown(Guid userId, DateTimeOffset now, CancellationToken ct) =>
+        db.Invitations.AnyAsync(i => i.UserId == userId && i.QueuedAt > now.AddSeconds(-60), ct);
 
     public Task CancelPending(Guid userId, CancellationToken ct) =>
         db.Invitations.Where(i => i.UserId == userId && i.Status == AccountInvitation.Pending)

@@ -1,0 +1,52 @@
+namespace Authentication.Application.Features.UpdateUser;
+
+internal sealed class UpdateUserHandler(UserAccountChanges changes, IIdentityAccounts queries, IUserDirectory directory,
+    IIdentityPasswords passwords, IIdentitySessions sessions, IAccountInvitations invitations, IIdentityOtp codes) : IUpdateUser
+{
+    public Task<UserView> Execute(Guid id, UpdateUserRequest request, OperationContext actor, CancellationToken ct) =>
+        changes.Execute(id, request.Version, actor, "USER_UPDATED", null, async (user, _, now, token) =>
+        {
+            var priorEmail = user.Email;
+            var priorPhone = user.PhoneNumber;
+            var fieldChanges = new List<string>();
+            if (priorEmail != request.Email.Trim()) fieldChanges.Add("email");
+            if (priorPhone != RequestRules.Optional(request.PhoneNumber)) fieldChanges.Add("phoneNumber");
+            if (user.EmployeeCode != request.EmployeeCode.Trim()) fieldChanges.Add("employeeCode");
+            if (user.FullName != request.FullName.Trim()) fieldChanges.Add("fullName");
+            if (user.Department != request.Department.Trim()) fieldChanges.Add("department");
+            var normalizedEmail = queries.NormalizeEmail(request.Email);
+            var emailChanged = user.NormalizedEmail != normalizedEmail;
+            user.Email = request.Email.Trim();
+            user.NormalizedEmail = normalizedEmail;
+            user.EmployeeCode = request.EmployeeCode.Trim();
+            user.NormalizedEmployeeCode = queries.NormalizeName(request.EmployeeCode);
+            user.FullName = request.FullName.Trim();
+            user.Department = request.Department.Trim();
+            user.PhoneNumber = RequestRules.Optional(request.PhoneNumber);
+            await directory.CheckDuplicateIdentifiers(user, token);
+            var contactChanges = new
+            {
+                fields = fieldChanges,
+                before = new { email = MaskEmail(priorEmail), phoneNumber = MaskPhone(priorPhone) },
+                after = new { email = MaskEmail(user.Email), phoneNumber = MaskPhone(user.PhoneNumber) },
+            };
+            if (!emailChanged) return contactChanges;
+
+            user.EmailConfirmed = false;
+            await passwords.InvalidateResetTokens(user.Id, now, token);
+            await codes.Invalidate(user.Id, now, token);
+            await sessions.Revoke(user.Id, now, "EMAIL_CHANGED", token);
+            if (user.MustChangePassword)
+            {
+                await invitations.InvalidateTemporaryPassword(user, now, token);
+                if (user.IsActive) await invitations.Enqueue(user, null, actor, token, replacesEmail: true);
+            }
+            return contactChanges;
+        }, ct);
+
+    private static string? MaskEmail(string? email) =>
+        email is { Length: > 0 } ? $"{email[0]}***@{email[(email.LastIndexOf('@') + 1)..]}" : null;
+
+    private static string? MaskPhone(string? phone) =>
+        phone is { Length: > 4 } ? "***" + phone[^4..] : phone is null ? null : "***";
+}

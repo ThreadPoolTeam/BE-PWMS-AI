@@ -1,4 +1,5 @@
 using Audit.Abstractions;
+using Audit.Application;
 using Audit.Application.Features.ExportAuditEvents;
 using Audit.Application.Features.GetAuditEvent;
 using Audit.Application.Features.ListAuditEvents;
@@ -17,11 +18,11 @@ public static class AuditModule
     {
         services.AddModuleDbContext<AuditDbContext>();
         services.AddScoped<IAuditWriter, AuditWriter>();
-        services.AddScoped<AuditQueries>();
-        services.AddScoped<IListAuditEvents>(s => s.GetRequiredService<AuditQueries>());
-        services.AddScoped<IGetAuditEvent>(s => s.GetRequiredService<AuditQueries>());
-        services.AddScoped<ISummarizeAuditEvents>(s => s.GetRequiredService<AuditQueries>());
-        services.AddScoped<IExportAuditEvents>(s => s.GetRequiredService<AuditQueries>());
+        services.AddScoped<IAuditReadStore, AuditQueries>();
+        services.AddScoped<IListAuditEvents, ListAuditEventsHandler>();
+        services.AddScoped<IGetAuditEvent, GetAuditEventHandler>();
+        services.AddScoped<ISummarizeAuditEvents, SummarizeAuditEventsHandler>();
+        services.AddScoped<IExportAuditEvents, ExportAuditEventsHandler>();
         services.AddModuleValidators(typeof(AuditModule));
         return services;
     }

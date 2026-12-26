@@ -2,6 +2,9 @@ namespace Authentication.Domain;
 
 internal sealed class EmailOtp
 {
+    public const string VerifyEmail = "VERIFY_EMAIL";
+    public const string ResetPassword = "RESET_PASSWORD";
+
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public Guid UserId { get; init; }
     public Guid DeliveryId { get; init; }

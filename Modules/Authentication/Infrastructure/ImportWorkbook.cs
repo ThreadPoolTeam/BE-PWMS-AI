@@ -8,12 +8,9 @@ using DocumentFormat.OpenXml.Packaging;
 
 namespace Authentication.Infrastructure;
 
-internal sealed record SheetRow(int Number, ImportCandidate Candidate);
-internal sealed record SheetContents(SheetRow[] Rows, List<ImportIssue> Issues);
 
-internal sealed class ImportWorkbook(RequestValidator validator)
+internal sealed class ImportWorkbook(RequestValidator validator) : IImportWorkbook
 {
-    public const string ContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private const int MaxBytesExpanded = 20 * 1024 * 1024;
     private static readonly string[] Headers = ["Mã nhân viên", "Họ tên", "Tên đăng nhập", "Email", "Số điện thoại", "Bộ phận", "Vai trò"];
     private static readonly string[] Fields = ["employeeCode", "fullName", "userName", "email", "phoneNumber", "department", "roles"];
@@ -120,7 +117,7 @@ internal sealed class ImportWorkbook(RequestValidator validator)
 
     private static string? Header(IXLCell cell) => cell.HasFormula ? null : cell.GetString().Trim();
 
-    public static byte[] Template(IEnumerable<(string Code, string Name)> roles)
+    public byte[] Template(IEnumerable<(string Code, string Name)> roles)
     {
         using var book = new XLWorkbook();
         var sheet = book.AddWorksheet("Người dùng");

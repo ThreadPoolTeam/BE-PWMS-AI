@@ -1,11 +1,12 @@
 using Authentication.Application;
+using Authentication.Application.Features.ListUsers;
 using Authentication.Domain;
 using Authentication.Infrastructure.Configurations;
 using Microsoft.EntityFrameworkCore;
 
 namespace Authentication.Infrastructure;
 
-internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries queries)
+internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries queries) : IUserDirectory
 {
     public IQueryable<UserView> Views(IQueryable<User> source) =>
         from user in source.AsNoTracking()
@@ -20,6 +21,24 @@ internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries querie
              orderby role.Code
              select new AssignedRole(role.Id, role.Code, role.Name!, role.IsActive)).ToArray(),
             user.EmailConfirmed, invitation == null ? null : invitation.Status);
+
+    public async Task<PageResult<UserView>> Search(UserFilter filter, CancellationToken ct)
+    {
+        var query = db.Users.AsNoTracking();
+        if (filter.IsActive is { } active) query = query.Where(u => u.IsActive == active);
+        if (filter.RoleId is { } role)
+            query = query.Where(u => db.UserRoles.Any(r => r.UserId == u.Id && r.RoleId == role));
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var search = queries.NormalizeName(filter.Search);
+            query = query.Where(u => u.NormalizedUserName!.Contains(search) || u.NormalizedEmail!.Contains(search) ||
+                u.NormalizedEmployeeCode.Contains(search) || u.FullName.ToUpper().Contains(search));
+        }
+
+        var items = await Views(query.OrderBy(u => u.EmployeeCode).ThenBy(u => u.Id)
+            .Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize)).ToArrayAsync(ct);
+        return new PageResult<UserView>(items, await query.CountAsync(ct), filter.Page, filter.PageSize);
+    }
 
     public Task<UserView> Get(Guid id, CancellationToken ct) => Get(Views(db.Users.Where(u => u.Id == id)), ct);
 
@@ -56,9 +75,5 @@ internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries querie
             throw new BuildingBlocks.Exceptions.AppException(409, ApiCodes.Duplicate, "Thông tin định danh đã tồn tại", errors);
     }
 
-    public static object Snapshot(User user) => new
-    {
-        user.EmployeeCode, user.UserName, user.FullName, user.Department, user.IsActive, user.MustChangePassword,
-        user.EmailConfirmed, user.Version, user.LockoutEnd, hasAvatar = user.AvatarKey != null,
-    };
+
 }

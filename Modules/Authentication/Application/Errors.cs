@@ -10,6 +10,9 @@ internal static class Errors
     public static AppException InvalidRefresh() =>
         new(401, IdentityCodes.InvalidRefresh, "Phiên đăng nhập đã hết hiệu lực");
 
+    public static AppException InvalidOtp() =>
+        new(422, IdentityCodes.OtpInvalid, "Mã xác thực không đúng hoặc đã hết hạn");
+
     public static AppException InvalidReset() =>
         new(422, IdentityCodes.InvalidReset, "Mã đặt lại mật khẩu không hợp lệ hoặc đã hết hạn");
 

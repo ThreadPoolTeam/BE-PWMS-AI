@@ -3,7 +3,7 @@ using Authentication.Application;
 
 namespace Authentication.Infrastructure;
 
-internal sealed class IdentityAudit(IAuditWriter writer)
+internal sealed class IdentityAudit(IAuditWriter writer) : IIdentityAudit
 {
     public Task Write(OperationContext actor, string action, string targetType, Guid? id, CancellationToken ct,
         object? before = null, object? after = null, string? reason = null, bool succeeded = true) =>

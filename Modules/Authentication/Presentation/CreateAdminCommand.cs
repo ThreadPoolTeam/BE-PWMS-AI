@@ -1,5 +1,5 @@
 using Authentication.Application.Features.CreateAdmin;
-using Authentication.Infrastructure;
+
 using BuildingBlocks.Exceptions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Authentication.Infrastructure;
 
-internal sealed class AdminGuard(IdentityDbContext db, IdentityQueries queries, TimeProvider clock)
+internal sealed class AdminGuard(IdentityDbContext db, IdentityQueries queries, TimeProvider clock) : IAdminGuard
 {
     public async Task<HashSet<string>> Enter(OperationContext actor, string requiredPermission, CancellationToken ct)
     {
@@ -23,11 +23,11 @@ internal sealed class AdminGuard(IdentityDbContext db, IdentityQueries queries, 
         if (user.Version != version) throw Errors.StaleVersion();
 
         // A suspended role can be restored later, so privileged dormant assignments still constrain account administration.
-        CheckSubset(await queries.UserPermissions(id, ct, includeInactive: true), grants);
+        PermissionSubset.Require(await queries.UserPermissions(id, ct, includeInactive: true), grants);
         return user;
     }
 
-    public IQueryable<Permission> RolePermissions(Guid[] roleIds) =>
+    private IQueryable<Permission> RolePermissions(Guid[] roleIds) =>
         from grant in db.RolePermissions.AsNoTracking()
         join permission in db.Permissions.AsNoTracking() on grant.PermissionId equals permission.Id
         where roleIds.Contains(grant.RoleId)
@@ -38,12 +38,7 @@ internal sealed class AdminGuard(IdentityDbContext db, IdentityQueries queries, 
         if (await db.Roles.CountAsync(r => roleIds.Contains(r.Id) && r.IsActive, ct) != roleIds.Length)
             throw new BuildingBlocks.Exceptions.AppException(422, IdentityCodes.InvalidRole, "Vai trò không tồn tại hoặc đã ngưng");
 
-        CheckSubset(await RolePermissions(roleIds).Select(p => p.Code).Distinct().ToArrayAsync(ct), grants);
-    }
-
-    public static void CheckSubset(IEnumerable<string> permissions, HashSet<string> grants)
-    {
-        if (!grants.IsSupersetOf(permissions)) throw Errors.Forbidden();
+        PermissionSubset.Require(await RolePermissions(roleIds).Select(p => p.Code).Distinct().ToArrayAsync(ct), grants);
     }
 
     public async Task RequireAdministrator(CancellationToken ct)

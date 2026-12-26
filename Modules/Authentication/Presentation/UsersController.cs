@@ -1,5 +1,5 @@
 using Authentication.Application;
-using Authentication.Infrastructure;
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -116,7 +116,7 @@ public sealed class UsersController : IdentityController
     [Authorize(Policy = Access.UserManage)]
     [ProducesResponseType<FileResult>(200)]
     public async Task<FileResult> ImportTemplate([FromServices] IGetImportTemplate handler, CancellationToken ct) =>
-        File(await handler.Execute(Actor, ct), ImportWorkbook.ContentType, "mau-nhap-nguoi-dung.xlsx");
+        File(await handler.Execute(Actor, ct), IGetImportTemplate.ContentType, "mau-nhap-nguoi-dung.xlsx");
 
     [HttpPost("import")]
     [Authorize(Policy = Access.UserManage)]

@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Authentication.Infrastructure;
+namespace Authentication.Application;
 
 internal static class Secrets
 {
@@ -11,8 +11,7 @@ internal static class Secrets
 
     public static byte[] HashToken(string token) => SHA256.HashData(Encoding.UTF8.GetBytes(token));
 
-    public static bool IsToken(string? token) =>
-        token is { Length: 64 } && token.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+    public static bool IsToken(string? token) => RequestRules.IsOpaqueToken(token);
 
     public static string TemporaryPassword()
     {

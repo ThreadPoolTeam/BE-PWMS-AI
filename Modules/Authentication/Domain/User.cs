@@ -19,6 +19,9 @@ public sealed class User : IdentityUser<Guid>
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset[] FailedLoginTimes { get; set; } = [];
 
+    public bool InvitationExpired(DateTimeOffset now) =>
+        ActivatedAt is null && MustChangePassword && (string.IsNullOrEmpty(PasswordHash) || TemporaryPasswordExpiresAt <= now);
+
     public bool IsLocked(DateTimeOffset now) => LockoutEnd > now;
 
     public bool RecordFailedLogin(DateTimeOffset now, SecurityPolicy policy)

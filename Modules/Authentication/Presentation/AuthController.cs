@@ -7,7 +7,7 @@ using Authentication.Application.Features.RefreshSession;
 using Authentication.Application.Features.ResetPassword;
 using Authentication.Application.Features.SendEmailVerification;
 using Authentication.Application.Features.VerifyPasswordResetOtp;
-using Microsoft.AspNetCore.Antiforgery;
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -21,11 +21,11 @@ public sealed class AuthController : IdentityController
     [HttpGet("antiforgery")]
     [AllowAnonymous, AllowAccountSetup]
     [ProducesResponseType<AntiforgeryResponse>(200)]
-    public AntiforgeryResponse Antiforgery([FromServices] IAntiforgery antiforgery)
+    public AntiforgeryResponse Antiforgery([FromServices] IGetAntiforgery handler)
     {
-        var tokens = antiforgery.GetAndStoreTokens(HttpContext);
+
         NoStore();
-        return new AntiforgeryResponse(tokens.RequestToken!);
+        return handler.Execute();
     }
 
     [HttpPost("login")]
