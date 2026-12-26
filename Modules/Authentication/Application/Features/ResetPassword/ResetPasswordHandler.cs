@@ -3,7 +3,8 @@ using Pwms.Persistence;
 namespace Authentication.Application.Features.ResetPassword;
 
 internal sealed class ResetPasswordHandler(IIdentityAccounts accounts, IIdentityOtp codes, IUnitOfWork unit,
-    IIdentityPasswords passwords, IIdentitySessions sessions, IIdentityAudit audit, TimeProvider clock) : IResetPassword
+    IIdentityPasswords passwords, IIdentitySessions sessions, IIdentityAudit audit,
+    IAccountInvitations invitations, TimeProvider clock) : IResetPassword
 {
     public async Task Execute(ResetPasswordRequest request, OperationContext actor, CancellationToken ct)
     {
@@ -20,6 +21,7 @@ internal sealed class ResetPasswordHandler(IIdentityAccounts accounts, IIdentity
 
             var previous = new { user.MustChangePassword, user.LockoutEnd };
             await passwords.Change(user, request.NewPassword, request.ConfirmPassword, await accounts.Policy(token), now, token);
+            await invitations.CancelPending(user.Id, token);
             user.EmailConfirmed = true;
             user.ActivatedAt ??= now;
             user.Touch(now);

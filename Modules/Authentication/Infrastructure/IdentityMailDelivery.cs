@@ -46,7 +46,7 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
                     ? null : await PrepareOtp(user, EmailOtp.VerifyEmail, job.EventId, now, token);
 
             var invite = await db.Invitations.FindAsync([user.Id], token);
-            if (invite is null || invite.DeliveryId != job.EventId || invite.Status != AccountInvitation.Pending ||
+            if (!user.MustChangePassword || invite is null || invite.DeliveryId != job.EventId || invite.Status != AccountInvitation.Pending ||
                 (user.ActivatedAt is not null && (!invite.ReplacesEmail ||
                     await db.Sessions.AnyAsync(s => s.UserId == user.Id && s.CreatedAt >= invite.QueuedAt, token)))) return null;
 
@@ -124,10 +124,11 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
 
     private async Task<IdentityMail?> PrepareOtp(User user, string purpose, Guid deliveryId, DateTimeOffset now, CancellationToken ct)
     {
-        var otp = await codes.Issue(user, purpose, deliveryId, now, ct);
-        if (otp is null) return null;
+        var issued = await codes.Issue(user, purpose, deliveryId, now, ct);
+        if (issued is not var (otp, expiresAt)) return null;
+        var minutes = Math.Max(1, (int)(expiresAt - now).TotalMinutes);
         var subject = purpose == EmailOtp.ResetPassword ? "Mã đặt lại mật khẩu PWMS" : "Mã xác thực email PWMS";
-        return new IdentityMail(user.Email!, subject, $"Mã xác thực: {otp}{Environment.NewLine}Mã có hiệu lực 10 phút.", user.Id);
+        return new IdentityMail(user.Email!, subject, $"Mã xác thực: {otp}{Environment.NewLine}Mã có hiệu lực {minutes} phút.", user.Id);
     }
 
     private static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, JsonSerializerOptions.Web)

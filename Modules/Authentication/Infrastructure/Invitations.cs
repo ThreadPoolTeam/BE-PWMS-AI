@@ -38,6 +38,12 @@ internal sealed class Invitations(IdentityDbContext db, IOutbox outbox, TimeProv
         await CancelPending(user.Id, ct);
     }
 
+    /// <summary>Clears the password of an undelivered invitation so that activation sends a new one.</summary>
+    public async Task DiscardUndelivered(User user, DateTimeOffset now, CancellationToken ct)
+    {
+        if (await CancelPending(user.Id, ct) > 0 && user.MustChangePassword) ClearPassword(user, now);
+    }
+
     private void ClearPassword(User user, DateTimeOffset now)
     {
         if (user.PasswordHash is { Length: > 0 } prior)
@@ -62,7 +68,7 @@ internal sealed class Invitations(IdentityDbContext db, IOutbox outbox, TimeProv
     public Task<bool> IsCoolingDown(Guid userId, DateTimeOffset now, CancellationToken ct) =>
         db.Invitations.AnyAsync(i => i.UserId == userId && i.QueuedAt > now.AddSeconds(-60), ct);
 
-    public Task CancelPending(Guid userId, CancellationToken ct) =>
+    public Task<int> CancelPending(Guid userId, CancellationToken ct) =>
         db.Invitations.Where(i => i.UserId == userId && i.Status == AccountInvitation.Pending)
             .ExecuteUpdateAsync(setters => setters.SetProperty(i => i.Status, AccountInvitation.Failed), ct);
 }

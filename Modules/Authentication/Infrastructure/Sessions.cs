@@ -68,9 +68,6 @@ internal sealed class Sessions(IdentityDbContext db, IdentityQueries queries, Ti
     public Task<RefreshToken> LockRefresh(byte[] hash, CancellationToken ct) =>
         db.RefreshTokens.FromSqlInterpolated($"SELECT * FROM iam.refresh_tokens WHERE hash = {hash} FOR UPDATE").SingleAsync(ct);
 
-    public Task<RefreshToken> ReadRefresh(Guid sessionId, byte[] hash, CancellationToken ct) =>
-        db.RefreshTokens.AsNoTracking().SingleAsync(t => t.SessionId == sessionId && t.Hash == hash, ct);
-
     public Task<bool> IsCurrentRefresh(Guid? tokenId, Guid sessionId, DateTimeOffset now, CancellationToken ct) =>
         db.RefreshTokens.AnyAsync(t => t.Id == tokenId && t.SessionId == sessionId && t.UsedAt == null && t.ExpiresAt > now, ct);
 

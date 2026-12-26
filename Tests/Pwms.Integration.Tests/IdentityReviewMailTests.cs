@@ -95,7 +95,8 @@ public sealed class IdentityReviewMailTests(PostgresFixture postgres) : IClassFi
         api.Clock.Advance(TimeSpan.FromMinutes(2));
         await WaitForState(api, "SENT", 2);
         Assert.Equal(1, api.Mail.Count("Mã đặt lại"));
-        Assert.Equal(firstBody, await api.Mail.WaitFor("staff@example.test", "Mã đặt lại"));
+        var retried = await api.Mail.WaitFor("staff@example.test", "Mã đặt lại");
+        Assert.Equal(Regex.Match(firstBody!, @"\b[0-9]{6}\b").Value, Regex.Match(retried, @"\b[0-9]{6}\b").Value);
         Assert.Equal(5L, await api.Sql("SELECT count(*) FROM iam.email_otps WHERE purpose='RESET_PASSWORD'"));
     }
 

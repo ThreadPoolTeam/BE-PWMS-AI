@@ -38,26 +38,27 @@ internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider pro
         return null;
     }
 
-    public async Task<string?> Issue(User user, string purpose, Guid deliveryId, DateTimeOffset now, CancellationToken ct)
+    public async Task<(string Code, DateTimeOffset ExpiresAt)?> Issue(User user, string purpose, Guid deliveryId, DateTimeOffset now, CancellationToken ct)
     {
-        var existing = await db.Otps.SingleOrDefaultAsync(x => x.DeliveryId == deliveryId && x.UserId == user.Id &&
-            x.Purpose == purpose, ct);
+        var existing = await db.Otps.SingleOrDefaultAsync(x => x.DeliveryId == deliveryId, ct);
         if (existing is not null)
         {
-            if (!existing.IsUsable(now)) return null;
+            // The email may have moved to another account since the first attempt.
+            if (existing.UserId != user.Id || existing.Purpose != purpose || !existing.IsUsable(now)) return null;
             var prior = ReadCode(existing, now);
             if (prior is null) await db.SaveChangesAsync(ct);
-            return prior;
+            return prior is null ? null : (prior, existing.ExpiresAt);
         }
 
         if (await NextIssue(user.Id, purpose, now, ct) > now) return null;
 
         await Invalidate(user.Id, now, ct, purpose);
         var code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
+        var expiresAt = now.AddMinutes(10);
         db.Otps.Add(new EmailOtp { UserId = user.Id, Purpose = purpose, DeliveryId = deliveryId, CreatedAt = now,
-            ExpiresAt = now.AddMinutes(10), ProtectedCode = _protector.Protect(code) });
+            ExpiresAt = expiresAt, ProtectedCode = _protector.Protect(code) });
         await db.SaveChangesAsync(ct);
-        return code;
+        return (code, expiresAt);
     }
 
     public async Task<bool> Consume(Guid? userId, string purpose, string? input, CancellationToken ct)

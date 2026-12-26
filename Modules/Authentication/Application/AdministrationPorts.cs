@@ -31,6 +31,7 @@ internal interface IAccountInvitations
     Task Enqueue(User user, Guid? importId, OperationContext actor, CancellationToken ct, bool replacesEmail = false);
     Task EnqueueNewBatch(IReadOnlyCollection<User> users, Guid importId, OperationContext actor, CancellationToken ct);
     Task InvalidateTemporaryPassword(User user, DateTimeOffset now, CancellationToken ct);
-    Task CancelPending(Guid userId, CancellationToken ct);
+    Task<int> CancelPending(Guid userId, CancellationToken ct);
+    Task DiscardUndelivered(User user, DateTimeOffset now, CancellationToken ct);
     Task<bool> IsCoolingDown(Guid userId, DateTimeOffset now, CancellationToken ct);
 }

@@ -11,11 +11,15 @@
 - Thêm hồ sơ, ảnh, quản trị người dùng và vai trò, import Excel, cấu hình bảo mật có phiên bản.
 - Ghi nhật ký cùng transaction, có tra cứu, thống kê ngày và xuất CSV.
 - Chạy thử trên PostgreSQL 18 và Mailpit. Một lần import tạo 3 tài khoản và gửi 3 thư mời.
+- Test hợp đồng gọi đủ 48 endpoint và mọi mã lỗi quan sát được qua HTTP. Thêm endpoint hoặc mã lỗi mà thiếu ca test thì bộ test báo đỏ.
+- Thêm quy tắc cấm push thẳng hay vượt bảo vệ `dev`, `staging`, `main` và skill `git-workflow`.
 
 ## Đã chốt
 
 - Khóa tạm khi đăng nhập chỉ chặn lần đăng nhập mới. Sai mật khẩu hiện tại 5 lần trong 15 phút thu hồi phiên đang dùng.
 - Cấu hình thời hạn tuyệt đối áp dụng khi mở phiên. Hạn nhàn rỗi áp dụng khi phát hoặc xoay refresh token.
+- Mật khẩu tạm do quản trị viên cấp luôn phải kèm OTP qua email, vì quản trị viên biết mật khẩu đó.
+- Đăng xuất không cần còn phiên, luôn trả 204 và xóa cookie.
 - CSV xuất tối đa 10.000 dòng. Ngày thống kê theo múi giờ Việt Nam.
 
 ## Còn lại

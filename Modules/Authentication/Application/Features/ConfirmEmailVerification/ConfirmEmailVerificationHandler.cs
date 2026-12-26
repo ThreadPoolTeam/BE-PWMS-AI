@@ -4,7 +4,7 @@ using Pwms.Persistence;
 namespace Authentication.Application.Features.ConfirmEmailVerification;
 
 internal sealed class ConfirmEmailVerificationHandler(IIdentityAccounts accounts, IIdentitySessions sessions,
-    IIdentityOtp codes, IIdentityAudit audit, IUnitOfWork unit, TimeProvider clock) : IConfirmEmailVerification
+    IIdentityOtp codes, IIdentityPasswords passwords, IIdentityAudit audit, IUnitOfWork unit, TimeProvider clock) : IConfirmEmailVerification
 {
     public async Task Execute(ConfirmEmailVerificationRequest request, OperationContext actor, CancellationToken ct)
     {
@@ -19,7 +19,11 @@ internal sealed class ConfirmEmailVerificationHandler(IIdentityAccounts accounts
             var verifiedBefore = user.EmailConfirmed;
             user.EmailConfirmed = true;
             session.ConfirmEmail(now);
-            await sessions.Revoke(user.Id, now, "EMAIL_VERIFIED_IN_OTHER_SESSION", token, session.Id);
+            if (await sessions.Revoke(user.Id, now, "EMAIL_VERIFIED_IN_OTHER_SESSION", token, session.Id) > 0)
+            {
+                await codes.Invalidate(user.Id, now, token);
+                await passwords.InvalidateResetTokens(user.Id, now, token);
+            }
             user.Touch(now);
             await accounts.Save(token);
             await audit.Write(actor, "EMAIL_VERIFIED", "USER", user.Id, token,

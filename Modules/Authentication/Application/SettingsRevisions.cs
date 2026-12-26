@@ -18,7 +18,7 @@ internal static class SecurityRevision
 
     public static SecurityPolicy ReadPolicy(Setting setting) =>
         JsonSerializer.Deserialize<SecurityPolicy>(setting.ValueJson, JsonSerializerOptions.Web)
-        ?? throw new InvalidOperationException("Security settings are empty.");
+        ?? throw new JsonException("Security settings are empty.");
 
     public static SettingView View(Setting setting) =>
         new(setting.Version, ReadPolicy(setting), setting.Reason, setting.ChangedBy, setting.ChangedAt);

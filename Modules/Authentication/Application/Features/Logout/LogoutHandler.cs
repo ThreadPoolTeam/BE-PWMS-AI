@@ -1,4 +1,3 @@
-using Authentication.Domain;
 using Pwms.Persistence;
 
 namespace Authentication.Application.Features.Logout;
@@ -9,14 +8,12 @@ internal sealed class LogoutHandler(IIdentityAccounts accounts, IIdentitySession
     public Task Execute(string? refreshToken, OperationContext actor, CancellationToken ct) =>
         unit.ExecuteAsync(async token =>
         {
-            var requestedAt = clock.GetUtcNow();
             var sessionId = actor.SessionId;
             var userId = actor.UserId;
-            byte[]? hash = null;
             if (sessionId is null && Secrets.IsToken(refreshToken))
             {
-                hash = Secrets.HashToken(refreshToken!);
-                var owner = await sessions.LocateRefreshOwner(hash, token);
+                // A concurrent refresh may already have rotated this token, so any token of the session can end it.
+                var owner = await sessions.LocateRefreshOwner(Secrets.HashToken(refreshToken!), token);
                 sessionId = owner?.SessionId;
                 userId = owner?.UserId;
             }
@@ -28,7 +25,6 @@ internal sealed class LogoutHandler(IIdentityAccounts accounts, IIdentitySession
             if (session is null || session.RevokedAt is not null) return false;
 
             var now = clock.GetUtcNow();
-            if (hash is not null && !await CanLogOutWithRefresh(id, hash, requestedAt, now, token)) return false;
             session.Revoke(now, "LOGOUT");
             await codes.Invalidate(user.Id, now, token);
             await passwords.InvalidateResetTokens(user.Id, now, token);
@@ -37,16 +33,4 @@ internal sealed class LogoutHandler(IIdentityAccounts accounts, IIdentitySession
                 after: new { session.RevokedAt });
             return true;
         }, ct);
-
-    private async Task<bool> CanLogOutWithRefresh(Guid sessionId, byte[] hash, DateTimeOffset requestedAt,
-        DateTimeOffset now, CancellationToken ct)
-    {
-        var refresh = await sessions.ReadRefresh(sessionId, hash, ct);
-        return refresh.Decide(requestedAt) switch
-        {
-            RefreshDecision.Rotate => true,
-            RefreshDecision.AlreadyRotated => await sessions.IsCurrentRefresh(refresh.ReplacedById, sessionId, now, ct),
-            _ => false,
-        };
-    }
 }

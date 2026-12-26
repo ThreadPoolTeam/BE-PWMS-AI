@@ -41,7 +41,6 @@ internal interface IIdentitySessions
     Task<int> Revoke(Guid userId, DateTimeOffset now, string reason, CancellationToken ct, Guid? keep = null);
     Task<RefreshOwner?> LocateRefreshOwner(byte[] hash, CancellationToken ct);
     Task<RefreshToken> LockRefresh(byte[] hash, CancellationToken ct);
-    Task<RefreshToken> ReadRefresh(Guid sessionId, byte[] hash, CancellationToken ct);
     Task<bool> IsCurrentRefresh(Guid? tokenId, Guid sessionId, DateTimeOffset now, CancellationToken ct);
     Task<UserSession?> Find(Guid sessionId, Guid userId, CancellationToken ct);
     Task<PageResult<SessionView>> List(Guid userId, Guid? currentSessionId, int page, int pageSize, CancellationToken ct);

@@ -106,7 +106,7 @@ SMTP dev và database của test phải dùng cấu hình riêng. SMTP có thể
 - Khi endpoint cần phiên trả `401`, lấy CSRF token mới và gọi `POST /auth/refresh` một lần dùng chung cho các yêu cầu đang chờ trong tab. Sau khi refresh thành công, lấy CSRF token mới rồi gửi lại yêu cầu ban đầu một lần. Khi gặp `409 REFRESH_ALREADY_ROTATED`, chờ tab khác cập nhật cookie rồi thử yêu cầu ban đầu. Nếu refresh trả `401`, chuyển về đăng nhập.
 - Sau đăng nhập, đọc `emailConfirmed` và `mustChangePassword` theo thứ tự. Trạng thái cần xác thực email dùng `POST /auth/email-verification/send` và `POST /auth/email-verification/confirm`. Sau đó gọi `PUT /profile/password` với `currentPassword`, `newPassword`, `confirmPassword`.
 - Quên mật khẩu có ba bước `POST /auth/forgot-password`, `POST /auth/forgot-password/verify-otp`, và `POST /auth/reset-password`. FE giữ `resetToken` trong bộ nhớ của luồng đặt lại cho đến khi gửi `resetToken`, `newPassword`, `confirmPassword`.
-- Khi lưu số điện thoại qua PUT /profile, gửi kèm ersion vừa đọc. Nếu nhận 409 VERSION_CONFLICT, tải lại hồ sơ trước khi lưu.
+- Khi lưu số điện thoại qua PUT /profile, gửi kèm version vừa đọc. Nếu nhận 409 VERSION_CONFLICT, tải lại hồ sơ trước khi lưu.
 - Tạo người dùng trả hồ sơ. Mật khẩu tạm được gửi qua thư mời. Import nhận tệp mẫu `.xlsx` và mặc định chỉ xem trước. Tạo thật với `dryRun=false` và theo dõi qua `GET /users/imports/{id}`.
 
 ## Test
