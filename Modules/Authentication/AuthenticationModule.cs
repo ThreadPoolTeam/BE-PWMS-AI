@@ -193,7 +193,7 @@ public static class AuthenticationModule
         services.AddAuthorization(options =>
         {
             options.AddPolicy(Access.SignedIn, p => p.RequireAuthenticatedUser());
-            foreach (var permission in new[] { Access.UserManage, Access.RoleManage, Access.ConfigManage, AuditPermission.View })
+            foreach (var permission in Access.AdministrativePermissions)
                 options.AddPolicy(permission, p => p.RequireClaim(Access.PermissionClaim, permission));
             options.AddPolicy(Access.ReadRoles, p => p.RequireClaim(Access.PermissionClaim, Access.UserManage, Access.RoleManage));
             options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAssertion(context =>

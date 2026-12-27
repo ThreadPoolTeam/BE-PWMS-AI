@@ -53,7 +53,7 @@ internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit,
         {
             if (!roles.TryGetValue(code, out var role))
                 errors.Add(new ImportIssue(row.Number, "roles", IdentityCodes.InvalidRole, "Vai trò không tồn tại hoặc đã ngưng"));
-            else if (!grants.IsSupersetOf(role.Permissions))
+            else if (!PermissionSubset.CoversAccount(role.Permissions, grants))
                 errors.Add(new ImportIssue(row.Number, "roles", ApiCodes.Forbidden, "Bạn không có quyền cấp vai trò này"));
             else
                 assigned.Add(role.Id);

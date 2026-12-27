@@ -23,7 +23,7 @@ internal sealed class AdminGuard(IdentityDbContext db, IdentityQueries queries, 
         if (user.Version != version) throw Errors.StaleVersion();
 
         // A suspended role can be restored later, so privileged dormant assignments still constrain account administration.
-        PermissionSubset.Require(await queries.UserPermissions(id, ct, includeInactive: true), grants);
+        PermissionSubset.RequireAccount(await queries.UserPermissions(id, ct, includeInactive: true), grants);
         return user;
     }
 
@@ -33,12 +33,16 @@ internal sealed class AdminGuard(IdentityDbContext db, IdentityQueries queries, 
         where roleIds.Contains(grant.RoleId)
         select permission;
 
-    public async Task CheckRoles(Guid[] roleIds, HashSet<string> grants, CancellationToken ct)
+    public async Task CheckRoles(Guid[] roleIds, HashSet<string> grants, bool ownAccount, CancellationToken ct)
     {
         if (await db.Roles.CountAsync(r => roleIds.Contains(r.Id) && r.IsActive, ct) != roleIds.Length)
             throw new BuildingBlocks.Exceptions.AppException(422, IdentityCodes.InvalidRole, "Vai trò không tồn tại hoặc đã ngưng");
 
-        PermissionSubset.Require(await RolePermissions(roleIds).Select(p => p.Code).Distinct().ToArrayAsync(ct), grants);
+        var permissions = await RolePermissions(roleIds).Select(p => p.Code).Distinct().ToArrayAsync(ct);
+
+        // Nobody may give themselves a permission they do not already hold.
+        if (ownAccount) PermissionSubset.Require(permissions, grants);
+        else PermissionSubset.RequireAccount(permissions, grants);
     }
 
     public async Task RequireAdministrator(CancellationToken ct)

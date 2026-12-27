@@ -1,3 +1,5 @@
+using Audit.Abstractions;
+
 namespace Authentication.Application;
 
 public static class Access
@@ -8,6 +10,11 @@ public static class Access
     public const string RoleManage = "ROLE_MANAGE";
     public const string ConfigManage = "CONFIG_MANAGE";
     public const string SystemAdmin = "SYSTEM_ADMIN";
+
+    // Every permission that protects administration must be listed: account rules treat any other as a business permission.
+    public static readonly IReadOnlyList<string> AdministrativePermissions =
+        [UserManage, RoleManage, ConfigManage, AuditPermission.View];
+
     public const string PermissionClaim = "pwms.permission";
     public const string SessionClaim = "pwms.session";
     public const string EmailVerificationClaim = "pwms.email-verification";

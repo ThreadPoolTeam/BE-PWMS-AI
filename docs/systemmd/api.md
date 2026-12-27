@@ -5,6 +5,7 @@
 - Request có body hoặc form phải có FluentValidation validator. Đăng ký module bằng `AddModuleValidators`. Filter chung trong `BuildingBlocks` chạy validator trước handler. Validator kiểm hình thức, không đọc database. Handler kiểm quyền, trạng thái và ràng buộc dữ liệu trong transaction.
 - Chuỗi nhập thông thường được cắt khoảng trắng ở biên. Giữ nguyên `password`, `currentPassword`, `newPassword` và `confirmPassword`.
 - Quyền kiểm ở backend cho mọi endpoint. Khai báo endpoint công khai hoặc policy tương ứng. Cần kiểm phạm vi kho khi endpoint dùng dữ liệu kho.
+- Người quản lý tài khoản chỉ thao tác được trên tài khoản và vai trò có quyền quản trị nằm trong quyền quản trị của mình. Quyền nghiệp vụ không bị giới hạn này, trừ khi tự gán vai trò cho chính mình. Quyền quản trị là danh sách `Access.AdministrativePermissions`; module thêm quyền quản trị mới phải bổ sung vào đó. Sửa quyền của vai trò vẫn cần có đủ mọi quyền liên quan.
 - Mọi endpoint hiện trong Scalar với `ProducesResponseType` cho kết quả và lỗi. Không viết XML comment trên controller.
 
 ## Đăng nhập và bảo mật
