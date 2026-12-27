@@ -77,7 +77,7 @@ public sealed class IdentityReviewHighTests(PostgresFixture postgres) : IClassFi
         using var browser = api.Browser();
         Assert.Equal(HttpStatusCode.OK, (await browser.Login("first-admin")).StatusCode);
         var staff = await api.RoleId("WAREHOUSE_STAFF");
-        var change = new { version = 1, roleIds = new[] { staff } };
+        var change = new { version = 1, roleIds = new[] { staff }, reason = "Điều chuyển" };
         var path = $"/users/{original}/roles";
 
         await TestBrowser.Code(await browser.Write(HttpMethod.Put, path, change), 409, "LAST_ADMIN");

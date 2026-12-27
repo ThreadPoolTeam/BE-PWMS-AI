@@ -72,6 +72,26 @@ public sealed class IdentityEmailChangeTests(PostgresFixture postgres) : IClassF
         await WaitFor(api, "SELECT count(*) FROM infra.outbox WHERE event_type='EMAIL_CHANGED' AND NOT payload ? 'email'");
     }
 
+    [Fact]
+    public async Task Changing_an_email_needs_a_reason_and_the_audit_keeps_it()
+    {
+        await using var api = await postgres.IsolatedApi();
+        var id = await Prepare(api);
+        using var admin = api.Browser();
+        Assert.Equal(HttpStatusCode.OK, (await admin.Login("admin")).StatusCode);
+        foreach (var reason in new[] { null, "   " })
+        {
+            var refused = await ChangeEmail(admin, id, reason: reason);
+            await TestBrowser.Code(refused, 422, "VALIDATION_FAILED");
+            Assert.True((await TestBrowser.Json(refused)).GetProperty("errors").TryGetProperty("reason", out _));
+        }
+        Assert.Equal("staff@example.test", await api.Sql("SELECT email FROM iam.users WHERE id=@id", ("id", id)));
+
+        Assert.Equal(HttpStatusCode.OK, (await ChangeEmail(admin, id, email: "STAFF@example.test", reason: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ChangeEmail(admin, id, 2)).StatusCode);
+        Assert.Equal(1L, await api.Sql("SELECT count(*) FROM audit.audit_events WHERE action='USER_UPDATED' AND reason='Đổi hộp thư'"));
+    }
+
     private static async Task<Guid> Prepare(IdentityFixture api)
     {
         await api.SeedUser("admin", "SYSTEM_ADMIN");
@@ -79,10 +99,10 @@ public sealed class IdentityEmailChangeTests(PostgresFixture postgres) : IClassF
     }
 
     private static Task<HttpResponseMessage> ChangeEmail(TestBrowser admin, Guid id, int version = 1,
-        string email = NewEmail) =>
+        string email = NewEmail, string? reason = "Đổi hộp thư") =>
         admin.Write(HttpMethod.Put, $"/users/{id}", new
         {
-            version, email, employeeCode = "staff", fullName = "staff", department = "Kho"
+            version, email, employeeCode = "staff", fullName = "staff", department = "Kho", reason
         });
 
     private static Task WaitForState(IdentityFixture api, string eventType, string state) =>

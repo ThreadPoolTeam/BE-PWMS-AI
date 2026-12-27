@@ -36,8 +36,9 @@ internal static class JsonCases
             new("isActive", "null", null, 400, Binding),
             Value("isActive", "wrong type", "invalid", 400, Binding)
         ],
-        ("PUT", "/users/{id}") => [.. Number("version", 1), .. UserFields()],
-        (_, "/users/{id}/roles") => [.. Number("version", 1), .. Ids("roleIds")],
+        ("PUT", "/users/{id}") => [.. Number("version", 1), .. UserFields(),
+            .. Text("reason", 500, "Control\tcharacter", optional: true)],
+        (_, "/users/{id}/roles") => [.. Reasoned(), .. Ids("roleIds")],
         ("POST", "/roles") => [.. Identifier("sourceRoleId"), .. Text("code", 64, "invalid/code", bindingRequired: true), .. RoleFields()],
         ("PUT", "/roles/{id}") => [.. Number("version", 1), .. RoleFields()],
         (_, "/roles/{id}/permissions") => [.. Number("version", 1), .. Ids("permissionIds", allowEmpty: true)],

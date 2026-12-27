@@ -21,8 +21,8 @@ public sealed class IdentityAdministrationTests(PostgresFixture postgres) : ICla
         Assert.Equal(HttpStatusCode.OK, (await first.Login("admin-a")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await second.Login("admin-b")).StatusCode);
         var results = await Task.WhenAll(
-            first.Write(HttpMethod.Put, $"/users/{b}/roles", new { version = 1, roleIds = new[] { worker } }),
-            second.Write(HttpMethod.Put, $"/users/{a}/roles", new { version = 1, roleIds = new[] { worker } }));
+            first.Write(HttpMethod.Put, $"/users/{b}/roles", new { version = 1, roleIds = new[] { worker }, reason = "Điều chuyển" }),
+            second.Write(HttpMethod.Put, $"/users/{a}/roles", new { version = 1, roleIds = new[] { worker }, reason = "Điều chuyển" }));
         Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
         Assert.Single(results, r => r.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Conflict);
         Assert.Equal(1L, await api.Sql("""
@@ -40,11 +40,11 @@ public sealed class IdentityAdministrationTests(PostgresFixture postgres) : ICla
         using var browser = api.Browser();
         Assert.Equal(HttpStatusCode.OK, (await browser.Login("admin-a")).StatusCode);
         await TestBrowser.Code(await browser.Write(HttpMethod.Put, $"/users/{admin}/roles",
-            new { version = 1, roleIds = new[] { role } }), 409, "LAST_ADMIN");
+            new { version = 1, roleIds = new[] { role }, reason = "Điều chuyển" }), 409, "LAST_ADMIN");
         Assert.Equal(0L, await api.Sql("SELECT count(*) FROM audit.audit_events WHERE action='USER_ROLES_CHANGED'"));
 
         var update = new { version = 1, employeeCode = "NV0001", email = "new@example.test",
-            fullName = "Người dùng mới", department = "Kho", phoneNumber = "0900000000" };
+            fullName = "Người dùng mới", department = "Kho", phoneNumber = "0900000000", reason = "Đổi email" };
         Assert.Equal(HttpStatusCode.OK, (await browser.Write(HttpMethod.Put, $"/users/{worker}", update)).StatusCode);
         await TestBrowser.Code(await browser.Write(HttpMethod.Put, $"/users/{worker}", update), 409, "VERSION_CONFLICT");
         Assert.Equal(1L, await api.Sql("SELECT count(*) FROM audit.audit_events WHERE action='USER_UPDATED'"));
@@ -73,7 +73,7 @@ public sealed class IdentityAdministrationTests(PostgresFixture postgres) : ICla
         await TestBrowser.Code(await browser.Write(HttpMethod.Post, $"/users/{admin}/revoke-sessions",
             new { version = 1, reason = "Kiểm tra quyền" }), 403, "FORBIDDEN");
         await TestBrowser.Code(await browser.Write(HttpMethod.Put, $"/users/{victim}/roles",
-            new { version = 1, roleIds = new[] { adminRole } }), 403, "FORBIDDEN");
+            new { version = 1, roleIds = new[] { adminRole }, reason = "Điều chuyển" }), 403, "FORBIDDEN");
         await TestBrowser.Code(await browser.Write(HttpMethod.Post, "/roles",
             new { sourceRoleId = adminRole, code = "CLONE", name = "Vai trò thử nghiệm" }), 403, "FORBIDDEN");
         await api.Sql("""

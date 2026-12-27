@@ -35,7 +35,7 @@ public sealed class IdentityReviewMailTests(PostgresFixture postgres) : IClassFi
             new { version = user.GetProperty("version").GetInt32(), reason = "Kiểm tra" })).StatusCode);
         user = await TestBrowser.Json(await admin.Get(path));
         var edit = new { version = user.GetProperty("version").GetInt32(), email = "new@example.test", employeeCode = "0010",
-            fullName = "Nhân viên", department = "Kho" };
+            fullName = "Nhân viên", department = "Kho", reason = "Đổi email" };
         Assert.Equal(HttpStatusCode.OK, (await admin.Write(HttpMethod.Put, path, edit)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await admin.Write(HttpMethod.Post, path + "/activate",
             new { version = edit.version + 1, reason = "Kiểm tra" })).StatusCode);

@@ -20,7 +20,7 @@ internal sealed partial class ContractEnvironment
             roleIds = new[] { StaffRole } }),
         (_, "/users/{id}") => Parse(new { version = 1, email = "contractstaff@example.test",
             employeeCode = "contractstaff", fullName = "Nguyễn Văn Bình", phoneNumber = "0900000003", department = "Kho" }),
-        (_, "/users/{id}/roles") => Parse(new { version = 1, roleIds = new[] { RoleId } }),
+        (_, "/users/{id}/roles") => Parse(new { version = 1, roleIds = new[] { RoleId }, reason = "Điều chuyển" }),
         ("POST", "/roles") => Parse(new { sourceRoleId = StaffRole, code = "CLONED", name = "Vai trò nhân bản", description = "Kho" }),
         (_, "/roles/{id}") => Parse(new { version = 1, name = "Vai trò chỉnh sửa", description = "Kho" }),
         (_, "/roles/{id}/permissions") => Parse(new { version = 1, permissionIds = new[] { PermissionId } }),

@@ -39,7 +39,7 @@ public sealed class IdentityRereviewTests(PostgresFixture postgres) : IClassFixt
         api.Mail.BeforeSend = (_, _) => throw new IOException("test SMTP disconnect");
         Assert.Equal(HttpStatusCode.OK, (await admin.Write(HttpMethod.Put, $"/users/{id}", new
         {
-            version = 1, email = "moved@example.test", employeeCode = "second", fullName = "second", department = "Kho"
+            version = 1, email = "moved@example.test", employeeCode = "second", fullName = "second", department = "Kho", reason = "Đổi email"
         })).StatusCode);
         await WaitForState(api, "ACCOUNT_INVITATION", "PENDING", 1);
 

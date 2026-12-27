@@ -27,7 +27,7 @@ public sealed class IdentityAccountScopeTests(PostgresFixture postgres) : IClass
             version = 1, email = "manager@example.test", employeeCode = "manager", fullName = "Tên mới", department = "Kho"
         })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await browser.Write(HttpMethod.Put, $"/users/{manager}/roles",
-            new { version = 2, roleIds = new[] { managerRole, warehouseRole } })).StatusCode);
+            new { version = 2, roleIds = new[] { managerRole, warehouseRole }, reason = "Điều chuyển" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await browser.Write(HttpMethod.Post, $"/users/{manager}/deactivate",
             new { version = 3, reason = "Nghỉ việc" })).StatusCode);
 
@@ -47,14 +47,14 @@ public sealed class IdentityAccountScopeTests(PostgresFixture postgres) : IClass
         Assert.Equal(HttpStatusCode.OK, (await browser.Login("admin")).StatusCode);
 
         await TestBrowser.Code(await browser.Write(HttpMethod.Put, $"/users/{admin}/roles",
-            new { version = 1, roleIds = new[] { adminRole, managerRole } }), 403, "FORBIDDEN");
+            new { version = 1, roleIds = new[] { adminRole, managerRole }, reason = "Điều chuyển" }), 403, "FORBIDDEN");
         var all = (Guid[])(await api.Sql("SELECT array_agg(id) FROM iam.permissions"))!;
         await TestBrowser.Code(await browser.Write(HttpMethod.Put, $"/roles/{adminRole}/permissions",
             new { version = 1, permissionIds = all }), 403, "FORBIDDEN");
 
         await api.Sql("INSERT INTO iam.user_roles VALUES (@admin,@role)", ("admin", admin), ("role", managerRole));
         Assert.Equal(HttpStatusCode.OK, (await browser.Write(HttpMethod.Put, $"/users/{admin}/roles",
-            new { version = 1, roleIds = new[] { adminRole, managerRole } })).StatusCode);
+            new { version = 1, roleIds = new[] { adminRole, managerRole }, reason = "Điều chuyển" })).StatusCode);
     }
 
     [Theory]

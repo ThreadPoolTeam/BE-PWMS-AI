@@ -28,7 +28,7 @@ public sealed partial class ErrorCodeContract
                 }), ["currentPassword"], [incorrect]);
             case "INVALID_ROLE":
                 return (await admin.Write(HttpMethod.Put, $"/users/{env.UserId}/roles",
-                    new { version = 1, roleIds = new[] { Guid.NewGuid() } }), [], []);
+                    new { version = 1, roleIds = new[] { Guid.NewGuid() }, reason = "Điều chuyển" }), [], []);
             case "INVALID_PERMISSION":
                 return (await admin.Write(HttpMethod.Put, $"/roles/{env.RoleId}/permissions",
                     new { version = 1, permissionIds = new[] { Guid.NewGuid() } }), [], []);

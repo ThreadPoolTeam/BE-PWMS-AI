@@ -84,7 +84,7 @@ public sealed class IdentityReviewDataTests(PostgresFixture postgres) : IClassFi
         using var admin = api.Browser();
         Assert.Equal(HttpStatusCode.OK, (await admin.Login("admin")).StatusCode);
         var payload = new { version = 1, email = "private.user@example.test", employeeCode = "staff",
-            fullName = "staff", department = "Kho", phoneNumber = "0900991855" };
+            fullName = "staff", department = "Kho", phoneNumber = "0900991855", reason = "Đổi email" };
         Assert.Equal(HttpStatusCode.OK, (await admin.Write(HttpMethod.Put, $"/users/{id}", payload)).StatusCode);
         var change = (string)(await api.Sql("SELECT (after_json->'change')::text FROM audit.audit_events WHERE action='USER_UPDATED'"))!;
         Assert.Contains("phoneNumber", change);

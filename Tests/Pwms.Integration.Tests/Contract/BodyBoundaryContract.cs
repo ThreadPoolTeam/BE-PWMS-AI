@@ -52,6 +52,7 @@ public sealed class BodyBoundaryContract(PostgresFixture postgres) : IClassFixtu
                 body["department"] = Span('D', 100);
                 body["fullName"] = Span('F', 150);
                 body["email"] = $" {LongEmail} ";
+                if (path == "/users/{id}") body["reason"] = Span('R', 500);
                 break;
             case "/roles":
             case "/roles/{id}":

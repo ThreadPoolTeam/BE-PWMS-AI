@@ -3,7 +3,7 @@ using FluentValidation;
 namespace Authentication.Application.Features.UpdateUser;
 
 public sealed record UpdateUserRequest(int Version, string Email, string EmployeeCode, string FullName,
-    string Department, string? PhoneNumber);
+    string Department, string? PhoneNumber, string? Reason = null);
 
 public interface IUpdateUser
 {
@@ -20,5 +20,6 @@ internal sealed class UpdateUserValidator : AbstractValidator<UpdateUserRequest>
         RuleFor(r => r.FullName).Text(150);
         RuleFor(r => r.Department).Text(100);
         RuleFor(r => r.PhoneNumber).Phone();
+        RuleFor(r => r.Reason).Text(500, required: false);
     }
 }

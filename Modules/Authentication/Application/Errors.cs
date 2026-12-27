@@ -16,6 +16,10 @@ internal static class Errors
     public static AppException InvalidReset() =>
         new(422, IdentityCodes.InvalidReset, "Mã đặt lại mật khẩu không hợp lệ hoặc đã hết hạn");
 
+    public static AppException EmailChangeReason() =>
+        new(422, ApiCodes.ValidationFailed, "Dữ liệu chưa hợp lệ",
+            new Dictionary<string, string[]> { ["reason"] = ["Cần nhập lý do khi đổi email"] });
+
     public static AppException NotFound() =>
         new(404, ApiCodes.NotFound, "Không tìm thấy dữ liệu");
 

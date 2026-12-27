@@ -5,7 +5,7 @@ internal sealed class UpdateUserHandler(UserAccountChanges changes, IIdentityAcc
     IEmailChangeNotice notice) : IUpdateUser
 {
     public Task<UserView> Execute(Guid id, UpdateUserRequest request, OperationContext actor, CancellationToken ct) =>
-        changes.Execute(id, request.Version, actor, "USER_UPDATED", null, async (user, _, now, token) =>
+        changes.Execute(id, request.Version, actor, "USER_UPDATED", RequestRules.Optional(request.Reason), async (user, _, now, token) =>
         {
             var priorEmail = user.Email;
             var priorPhone = user.PhoneNumber;
@@ -17,6 +17,7 @@ internal sealed class UpdateUserHandler(UserAccountChanges changes, IIdentityAcc
             if (user.Department != request.Department.Trim()) fieldChanges.Add("department");
             var normalizedEmail = queries.NormalizeEmail(request.Email);
             var emailChanged = user.NormalizedEmail != normalizedEmail;
+            if (emailChanged && RequestRules.Optional(request.Reason) is null) throw Errors.EmailChangeReason();
             user.Email = request.Email.Trim();
             user.NormalizedEmail = normalizedEmail;
             user.EmployeeCode = request.EmployeeCode.Trim();

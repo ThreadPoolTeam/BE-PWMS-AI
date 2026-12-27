@@ -98,7 +98,7 @@ public sealed partial class ErrorCodeContract(PostgresFixture postgres) : IClass
                 return (await env.Send(anon, ContractRoutes.Find("POST", "/auth/reset-password")), [], []);
             case "LAST_ADMIN":
                 return (await admin.Write(HttpMethod.Put, $"/users/{env.AdminId}/roles",
-                    new { version = 1, roleIds = new[] { env.StaffRole } }), [], []);
+                    new { version = 1, roleIds = new[] { env.StaffRole }, reason = "Điều chuyển" }), [], []);
             case "REFRESH_ALREADY_ROTATED":
                 using (var original = await env.Login("contractstaff"))
                 {
