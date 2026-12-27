@@ -2,7 +2,8 @@ using FluentValidation;
 
 namespace Authentication.Application.Features.ListRoles;
 
-public sealed record RoleFilter(string? Search = null, bool? IsActive = null, int Page = 1, int PageSize = 25);
+public sealed record RoleFilter(string? Search = null, bool? IsActive = null, bool? IsSystem = null,
+    int Page = 1, int PageSize = 25);
 
 public interface IListRoles
 {

@@ -45,6 +45,12 @@ public static partial class RequestRules
 
     public static IRuleBuilderOptions<T, int> PageSize<T>(this IRuleBuilder<T, int> rule) =>
         rule.InclusiveBetween(1, PagingRequest.MaxPageSize).WithMessage("Kích thước trang không hợp lệ");
+
+    public static IRuleBuilderOptions<T, DateTimeOffset?> NotBefore<T>(this IRuleBuilder<T, DateTimeOffset?> rule,
+        Func<T, DateTimeOffset?> start) =>
+        rule.Must((request, end) => end is null || start(request) is not { } from || from <= end)
+            .WithMessage("Thời điểm kết thúc phải sau thời điểm bắt đầu");
+
     public static bool IsOpaqueToken(string? value) => value is { Length: 64 } &&
         value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 

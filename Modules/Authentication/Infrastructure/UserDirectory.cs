@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Authentication.Infrastructure;
 
-internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries queries) : IUserDirectory
+internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries queries, TimeProvider clock) : IUserDirectory
 {
     public IQueryable<UserView> Views(IQueryable<User> source) =>
         from user in source.AsNoTracking()
@@ -26,6 +26,19 @@ internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries querie
     {
         var query = db.Users.AsNoTracking();
         if (filter.IsActive is { } active) query = query.Where(u => u.IsActive == active);
+        if (filter.IsActivated is { } activated) query = query.Where(u => u.ActivatedAt != null == activated);
+        if (filter.IsLocked is { } locked)
+        {
+            var now = clock.GetUtcNow();
+            query = query.Where(u => (u.LockoutEnd != null && u.LockoutEnd > now) == locked);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.Department))
+        {
+            var department = queries.NormalizeName(filter.Department);
+            query = query.Where(u => u.Department.ToUpper().Contains(department));
+        }
+
         if (filter.RoleId is { } role)
             query = query.Where(u => db.UserRoles.Any(r => r.UserId == u.Id && r.RoleId == role));
         if (!string.IsNullOrWhiteSpace(filter.Search))

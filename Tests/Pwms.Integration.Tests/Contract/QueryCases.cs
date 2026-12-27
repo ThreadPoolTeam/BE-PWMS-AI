@@ -11,9 +11,13 @@ internal static class QueryCases
     public static IEnumerable<QueryCase> For(ContractRoute route) => (route.Method, route.Path) switch
     {
         ("GET", "/users") => [.. Paging(), Bound("roleId", "invalid"), Bound("isActive", "invalid"),
-            Invalid("search", new string('x', 255))],
-        ("GET", "/roles") => [.. Paging(), Bound("isActive", "invalid"), Invalid("search", new string('x', 101))],
-        (_, "/profile/sessions" or "/security-settings/revisions") => Paging(),
+            Bound("isActivated", "invalid"), Bound("isLocked", "invalid"),
+            Invalid("department", new string('x', 101)), Invalid("search", new string('x', 255))],
+        ("GET", "/roles") => [.. Paging(), Bound("isActive", "invalid"), Bound("isSystem", "invalid"),
+            Invalid("search", new string('x', 101))],
+        (_, "/profile/sessions") => [.. Paging(), .. Period(), Bound("isActive", "invalid"),
+            Invalid("search", new string('x', 101))],
+        (_, "/security-settings/revisions") => [.. Paging(), .. Period(), Invalid("search", new string('x', 501))],
         (_, "/users/import") => [Bound("dryRun", "invalid"), Bound("dryRun", "")],
         (_, "/audit-events/summary") =>
         [
@@ -31,6 +35,13 @@ internal static class QueryCases
         Bound("page", "2147483648"), Invalid("page", "0"), Invalid("page", "-1"), Invalid("pageSize", "0"),
         Invalid("pageSize", "-1"), Invalid("pageSize", "201"), new("page=1&pageSize=1", 200, ""),
         new("page=2&pageSize=200", 200, "")
+    ];
+
+    private static IEnumerable<QueryCase> Period() =>
+    [
+        Bound("from", "bad-date"), Bound("to", "2026-02-30"),
+        new("from=2026-02-02T00%3A00%3A00Z&to=2026-02-01T00%3A00%3A00Z", 422, Validation, "to"),
+        new("from=2026-02-01T00%3A00%3A00%2B07%3A00&to=2026-02-02T00%3A00%3A00%2B07%3A00", 200, "")
     ];
 
     private static IEnumerable<QueryCase> Audit() =>

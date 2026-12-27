@@ -72,17 +72,32 @@ internal sealed class Sessions(IdentityDbContext db, IdentityQueries queries, Ti
     public Task<UserSession?> Find(Guid sessionId, Guid userId, CancellationToken ct) =>
         db.Sessions.SingleOrDefaultAsync(s => s.Id == sessionId && s.UserId == userId, ct);
 
-    public async Task<PageResult<SessionView>> List(Guid userId, Guid? currentSessionId, int page, int pageSize,
+    public async Task<PageResult<SessionView>> List(Guid userId, Guid? currentSessionId, SessionFilter filter,
         CancellationToken ct)
     {
         var query = db.Sessions.AsNoTracking().Where(s => s.UserId == userId);
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var search = queries.NormalizeName(filter.Search);
+            query = query.Where(s => s.Ip!.ToUpper().Contains(search) || s.UserAgent!.ToUpper().Contains(search));
+        }
+
+        if (filter.IsActive is { } active)
+        {
+            var now = clock.GetUtcNow();
+            query = query.Where(s => (s.RevokedAt == null && s.ExpiresAt > now && db.RefreshTokens.Any(t =>
+                t.SessionId == s.Id && t.UsedAt == null && t.ExpiresAt > now)) == active);
+        }
+
+        if (filter.From?.ToUniversalTime() is { } from) query = query.Where(s => s.CreatedAt >= from);
+        if (filter.To?.ToUniversalTime() is { } to) query = query.Where(s => s.CreatedAt <= to);
         var items = await query.OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.Id)
-            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize)
             .Select(s => new SessionView(s.Id, s.CreatedAt, s.ExpiresAt,
                 db.RefreshTokens.Where(t => t.SessionId == s.Id && t.UsedAt == null)
                     .Select(t => (DateTimeOffset?)t.ExpiresAt).Max(),
                 s.RevokedAt, s.Ip, s.UserAgent, s.Id == currentSessionId)).ToArrayAsync(ct);
-        return new PageResult<SessionView>(items, await query.CountAsync(ct), page, pageSize);
+        return new PageResult<SessionView>(items, await query.CountAsync(ct), filter.Page, filter.PageSize);
     }
 
     private static DateTimeOffset Earlier(DateTimeOffset left, DateTimeOffset right) => left <= right ? left : right;

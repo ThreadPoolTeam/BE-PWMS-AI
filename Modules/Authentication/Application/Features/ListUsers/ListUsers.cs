@@ -3,7 +3,7 @@ using FluentValidation;
 namespace Authentication.Application.Features.ListUsers;
 
 public sealed record UserFilter(string? Search = null, Guid? RoleId = null, bool? IsActive = null,
-    int Page = 1, int PageSize = 25);
+    bool? IsActivated = null, bool? IsLocked = null, string? Department = null, int Page = 1, int PageSize = 25);
 
 public interface IListUsers
 {
@@ -15,6 +15,7 @@ internal sealed class ListUsersValidator : AbstractValidator<UserFilter>
     public ListUsersValidator()
     {
         RuleFor(r => r.Search).Text(254, required: false);
+        RuleFor(r => r.Department).Text(100, required: false);
         RuleFor(r => r.Page).PageNumber();
         RuleFor(r => r.PageSize).PageSize();
     }

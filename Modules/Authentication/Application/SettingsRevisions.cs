@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Authentication.Application.Features.ListSecurityRevisions;
 using Authentication.Domain;
 using Pwms.Persistence;
 
@@ -8,7 +9,7 @@ internal interface ISettingsRevisions
 {
     Task<Setting> Current(CancellationToken ct);
     Task<Setting?> Find(int version, CancellationToken ct);
-    Task<(Setting[] Items, int Total)> List(int page, int pageSize, CancellationToken ct);
+    Task<(Setting[] Items, int Total)> List(RevisionFilter filter, CancellationToken ct);
     void Add(Setting setting);
 }
 

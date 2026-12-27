@@ -2,6 +2,6 @@ namespace Authentication.Application.Features.ListSessions;
 
 internal sealed class ListSessionsHandler(IIdentitySessions sessions) : IListSessions
 {
-    public Task<PageResult<SessionView>> Execute(int page, int pageSize, OperationContext actor, CancellationToken ct) =>
-        sessions.List(actor.UserId!.Value, actor.SessionId, page, pageSize, ct);
+    public Task<PageResult<SessionView>> Execute(SessionFilter filter, OperationContext actor, CancellationToken ct) =>
+        sessions.List(actor.UserId!.Value, actor.SessionId, filter, ct);
 }

@@ -68,8 +68,8 @@ public sealed class ProfileController : IdentityController
 
     [HttpGet("sessions")]
     [ProducesResponseType<PageResult<SessionView>>(200)]
-    public Task<PageResult<SessionView>> Sessions([FromServices] IListSessions handler, CancellationToken ct,
-        [FromQuery] PagingRequest pagination) => handler.Execute(pagination.Page, pagination.PageSize, Actor, ct);
+    public Task<PageResult<SessionView>> Sessions([FromQuery] SessionFilter filter, [FromServices] IListSessions handler,
+        CancellationToken ct) => handler.Execute(filter, Actor, ct);
 
     [HttpDelete("sessions/{id}")]
     [ProducesResponseType(204)]

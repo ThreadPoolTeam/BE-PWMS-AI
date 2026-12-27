@@ -20,6 +20,7 @@ internal sealed class RoleDirectory(IdentityDbContext db, IdentityQueries querie
     {
         var roles = db.Roles.AsNoTracking();
         if (filter.IsActive is { } active) roles = roles.Where(r => r.IsActive == active);
+        if (filter.IsSystem is { } system) roles = roles.Where(r => r.IsSystem == system);
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var search = queries.NormalizeName(filter.Search);

@@ -23,8 +23,8 @@ public sealed class SecuritySettingsController : IdentityController
 
     [HttpGet("revisions")]
     [ProducesResponseType<PageResult<SettingView>>(200)]
-    public Task<PageResult<SettingView>> History([FromServices] IListSecurityRevisions handler, CancellationToken ct,
-        [FromQuery] PagingRequest pagination) => handler.Execute(pagination.Page, pagination.PageSize, ct);
+    public Task<PageResult<SettingView>> History([FromQuery] RevisionFilter filter, [FromServices] IListSecurityRevisions handler,
+        CancellationToken ct) => handler.Execute(filter, ct);
 
     [HttpPost("revisions/{revision}/restore")]
     [ProducesResponseType<SettingView>(200)]
