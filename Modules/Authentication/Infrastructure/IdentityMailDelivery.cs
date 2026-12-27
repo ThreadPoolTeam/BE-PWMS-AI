@@ -30,7 +30,8 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
                     .Select(u => (Guid?)u.Id).SingleOrDefaultAsync(token);
                 if (id is null) return null;
                 var owner = await queries.LockUser(id.Value, token);
-                if (owner is not { IsActive: true, IsActivated: true } || owner.NormalizedEmail != request.Email)
+                // An administrator can type any address, so an unverified one must not open the account.
+                if (owner is not { IsActive: true, IsActivated: true, EmailConfirmed: true } || owner.NormalizedEmail != request.Email)
                     return null;
 
                 return await PrepareOtp(owner, EmailOtp.ResetPassword, job.EventId, now, token);
