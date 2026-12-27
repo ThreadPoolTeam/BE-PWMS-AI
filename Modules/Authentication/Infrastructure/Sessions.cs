@@ -8,6 +8,8 @@ namespace Authentication.Infrastructure;
 
 internal sealed class Sessions(IdentityDbContext db, IdentityQueries queries, TimeProvider clock) : IIdentitySessions
 {
+    public static readonly TimeSpan MaxAccessLifetime = TimeSpan.FromMinutes(5);
+
     public async Task<SessionIdentity?> Read(Guid userId, Guid sessionId, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
@@ -41,11 +43,15 @@ internal sealed class Sessions(IdentityDbContext db, IdentityQueries queries, Ti
         SecurityPolicy policy, DateTimeOffset now)
     {
         var secret = Secrets.Token();
-        var refreshExpiry = Earlier(now.AddMinutes(policy.SessionIdleMinutes), session.ExpiresAt);
+        var idle = TimeSpan.FromMinutes(policy.SessionIdleMinutes);
+        var refreshExpiry = Earlier(now + idle, session.ExpiresAt);
+
+        // Clients refresh only after a 401, so time spent on a live access cookie is lost from the idle allowance.
+        var accessExpiry = Earlier(Earlier(now + MaxAccessLifetime, now + idle / 2), refreshExpiry);
         var token = new RefreshToken { SessionId = session.Id, Hash = Secrets.HashToken(secret), ExpiresAt = refreshExpiry };
         db.RefreshTokens.Add(token);
         var grant = new SessionGrant(user.Id, session.Id, secret,
-            Earlier(now.AddMinutes(15), refreshExpiry), refreshExpiry, user.EmailConfirmed);
+            accessExpiry, refreshExpiry, user.EmailConfirmed);
         return (token, grant);
     }
 

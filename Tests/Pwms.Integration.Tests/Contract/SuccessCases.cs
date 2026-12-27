@@ -51,7 +51,7 @@ internal static partial class SuccessCases
                     Assert.True(response.Headers.CacheControl?.NoStore);
                     Assert.True(view.GetProperty("emailConfirmed").GetBoolean());
                     var expires = view.GetProperty("accessExpiresAt").GetDateTimeOffset();
-                    Assert.InRange(expires - api.Clock.GetUtcNow(), TimeSpan.FromMinutes(14.5), TimeSpan.FromMinutes(15));
+                    Assert.InRange(expires - api.Clock.GetUtcNow(), TimeSpan.FromMinutes(4.5), TimeSpan.FromMinutes(5));
                     Assert.NotEqual(previous, browser.Cookie(TestBrowser.RefreshCookie));
                     Assert.NotEmpty(browser.Cookie(TestBrowser.AccessCookie));
                     Assert.Equal(route.Path.EndsWith("/refresh") ? 2L : 1L, await api.Sql("""

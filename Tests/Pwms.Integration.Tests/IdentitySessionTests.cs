@@ -34,11 +34,11 @@ public sealed class IdentitySessionTests(PostgresFixture postgres) : IClassFixtu
         await TestBrowser.Code(await browser.Write(HttpMethod.Put, "/profile", new { phoneNumber = "0900123467" }, anonymous),
             400, "ANTIFORGERY_FAILED");
         var signedIn = await browser.Csrf();
-        api.Clock.Advance(TimeSpan.FromMinutes(10));
+        api.Clock.Advance(TimeSpan.FromMinutes(4));
         var profile = await browser.Get("/profile");
         Assert.Equal(HttpStatusCode.OK, profile.StatusCode);
         Assert.False(profile.Headers.Contains("Set-Cookie"));
-        api.Clock.Advance(TimeSpan.FromMinutes(6));
+        api.Clock.Advance(TimeSpan.FromMinutes(2));
         await TestBrowser.Code(await browser.Get("/profile"), 401, "UNAUTHENTICATED");
         await TestBrowser.Code(await browser.Write(HttpMethod.Post, "/auth/refresh", csrf: signedIn), 400, "ANTIFORGERY_FAILED");
         Assert.Equal(HttpStatusCode.OK, (await browser.Write(HttpMethod.Post, "/auth/refresh")).StatusCode);
@@ -51,6 +51,55 @@ public sealed class IdentitySessionTests(PostgresFixture postgres) : IClassFixtu
         Assert.Contains(logout.Headers.GetValues("Set-Cookie"), c => c.StartsWith(TestBrowser.AccessCookie + "="));
         Assert.Contains(logout.Headers.GetValues("Set-Cookie"), c => c.StartsWith(TestBrowser.RefreshCookie + "="));
         Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.user_sessions WHERE revocation_reason='LOGOUT'"));
+    }
+
+    [Theory]
+    [InlineData(30, 60, 14, 16)]
+    [InlineData(15, 60, 14, 5)]
+    [InlineData(1, 10, 5, 2)]
+    public async Task Working_user_keeps_the_session_after_a_pause(int idleMinutes, int stepSeconds, int workSteps, int pauseSteps)
+    {
+        await using var api = await postgres.IsolatedApi();
+        await api.SeedUser("person", "WAREHOUSE_STAFF");
+        await api.Sql("""
+            INSERT INTO iam.settings (key,version,value_json,reason,changed_at)
+            SELECT key,2,jsonb_set(value_json,'{sessionIdleMinutes}',to_jsonb(@idle)),'test',now() FROM iam.settings WHERE version=1
+            """, ("idle", idleMinutes));
+        using var browser = api.Browser();
+        Assert.Equal(HttpStatusCode.OK, (await browser.Login("person")).StatusCode);
+
+        for (var step = 0; step < workSteps; step++)
+        {
+            api.Clock.Advance(TimeSpan.FromSeconds(stepSeconds));
+            await LoadProfile(browser);
+        }
+
+        api.Clock.Advance(TimeSpan.FromSeconds(stepSeconds * pauseSteps));
+        await LoadProfile(browser);
+    }
+
+    [Fact]
+    public async Task Access_near_the_absolute_deadline_lasts_until_the_session_ends()
+    {
+        await using var api = await postgres.IsolatedApi();
+        await api.SeedUser("person", "WAREHOUSE_STAFF");
+        using var browser = api.Browser();
+        Assert.Equal(HttpStatusCode.OK, (await browser.Login("person")).StatusCode);
+        var deadline = api.Clock.GetUtcNow().AddMinutes(4);
+        await api.Sql("UPDATE iam.user_sessions SET expires_at=@deadline", ("deadline", deadline));
+
+        var refreshed = await browser.Write(HttpMethod.Post, "/auth/refresh");
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+        var access = (await TestBrowser.Json(refreshed)).GetProperty("accessExpiresAt").GetDateTimeOffset();
+        Assert.Equal(deadline, access, TimeSpan.FromMilliseconds(1));
+    }
+
+    // Follows the README contract: refresh only after a 401, then retry once.
+    private static async Task LoadProfile(TestBrowser browser)
+    {
+        if ((await browser.Get("/profile")).StatusCode == HttpStatusCode.OK) return;
+        Assert.Equal(HttpStatusCode.OK, (await browser.Write(HttpMethod.Post, "/auth/refresh")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await browser.Get("/profile")).StatusCode);
     }
 
     [Fact]

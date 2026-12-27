@@ -174,7 +174,7 @@ public static class AuthenticationModule
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Lax;
             options.SlidingExpiration = false;
-            options.ExpireTimeSpan = TimeSpan.FromMinutes(15);
+            options.ExpireTimeSpan = Sessions.MaxAccessLifetime;
             options.EventsType = typeof(SessionCookieEvents);
         });
 

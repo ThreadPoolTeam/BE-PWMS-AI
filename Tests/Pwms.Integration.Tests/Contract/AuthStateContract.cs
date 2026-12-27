@@ -15,6 +15,8 @@ public sealed class AuthStateContract(PostgresFixture postgres) : IClassFixture<
         for (var occurrence = 2; occurrence <= 5; occurrence++)
         {
             api.Clock.Advance(TimeSpan.FromMinutes(2));
+            using var renewed = await browser.Write(HttpMethod.Post, "/auth/refresh");
+            await ContractAssert.Success(renewed, 200);
             using var sent = await browser.Write(HttpMethod.Post, "/auth/email-verification/send");
             await ContractAssert.Success(sent, 204);
             otp = ContractAssert.ExtractOtp(await api.Mail.WaitFor(email, subject, occurrence));

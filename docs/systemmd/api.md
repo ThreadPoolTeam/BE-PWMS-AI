@@ -9,7 +9,7 @@
 
 ## Đăng nhập và bảo mật
 
-- `__Host-pwms` là cookie truy cập HttpOnly, Secure, SameSite=Lax, Path=/, với hạn 15 phút. Quyền, trạng thái tài khoản và phiên được đọc lại từ database ở mỗi request. Cookie `__Secure-pwms-refresh` có SameSite=Strict và Path=/api/v1/auth.
+- `__Host-pwms` là cookie truy cập HttpOnly, Secure, SameSite=Lax, Path=/, với hạn bằng nửa `sessionIdleMinutes` nhưng không quá 5 phút, để refresh token còn hiệu lực khi cookie này hết hạn. Quyền, trạng thái tài khoản và phiên được đọc lại từ database ở mỗi request. Cookie `__Secure-pwms-refresh` có SameSite=Strict và Path=/api/v1/auth.
 - Request ghi có header `X-CSRF-TOKEN`. Lấy `{ requestToken }` từ `GET /api/v1/auth/antiforgery`. Lấy lại CSRF token sau đăng nhập, đăng xuất, refresh và khi cookie truy cập đã hết hạn trước khi gọi refresh.
 - `POST /auth/refresh` xoay refresh token. Mã `REFRESH_ALREADY_ROTATED` chỉ áp dụng trong 10 giây cho token liền trước token hiện hành. Dùng lại token đã xoay ngoài trường hợp đó sẽ thu hồi phiên.
 - `POST /auth/logout` trả 204 và xóa cả hai cookie kể cả khi không còn phiên, miễn là request có CSRF hợp lệ.

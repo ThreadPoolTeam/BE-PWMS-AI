@@ -21,6 +21,7 @@
 
 - Khóa tạm khi đăng nhập chỉ chặn lần đăng nhập mới. Sai mật khẩu hiện tại 5 lần trong 15 phút thu hồi phiên đang dùng.
 - Cấu hình thời hạn tuyệt đối áp dụng khi mở phiên. Hạn nhàn rỗi áp dụng khi phát hoặc xoay refresh token.
+- Cookie truy cập sống bằng nửa hạn nhàn rỗi, tối đa 5 phút. Bằng nửa mà không có trần thì với mặc định 30 phút, người vừa thao tác vẫn mất phiên sau 16 phút nghỉ.
 - `SYSTEM_ADMIN` không được mất quyền nào qua API, kể cả khi vai trò khác đang giữ quyền đó, vì quản trị viên chỉ cấp được quyền mình đang có.
 - Đăng nhập bằng email, bỏ tên đăng nhập và mật khẩu tạm. Người dùng tự đặt mật khẩu lần đầu qua liên kết trong thư, hạn 72 giờ.
 - Quản trị viên không cấp lại mật khẩu. Người dùng quên mật khẩu tự khôi phục bằng OTP.
