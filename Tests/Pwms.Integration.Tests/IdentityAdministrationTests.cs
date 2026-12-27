@@ -83,6 +83,51 @@ public sealed class IdentityAdministrationTests(PostgresFixture postgres) : ICla
         await TestBrowser.Code(await browser.Get("/users"), 403, "FORBIDDEN");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task System_administrator_role_cannot_lose_permissions(bool heldByAnotherRole)
+    {
+        await using var api = await postgres.IsolatedApi();
+        await api.SeedUser("admin-a", "SYSTEM_ADMIN");
+        var adminRole = await api.RoleId("SYSTEM_ADMIN");
+        if (heldByAnotherRole)
+            await api.Sql("""
+                INSERT INTO iam.role_permissions SELECT r.id,p.id FROM iam.roles r CROSS JOIN iam.permissions p
+                WHERE r.code='OPERATIONS_STAFF' AND p.code IN ('CONFIG_MANAGE','AUDIT_VIEW')
+                """);
+        var all = (Guid[])(await api.Sql("SELECT array_agg(id) FROM iam.permissions"))!;
+        var reduced = (Guid[])(await api.Sql("SELECT array_agg(id) FROM iam.permissions WHERE code IN ('USER_MANAGE','ROLE_MANAGE')"))!;
+        using var browser = api.Browser();
+        Assert.Equal(HttpStatusCode.OK, (await browser.Login("admin-a")).StatusCode);
+
+        await TestBrowser.Code(await browser.Write(HttpMethod.Put, $"/roles/{adminRole}/permissions",
+            new { version = 1, permissionIds = reduced }), 409, "SYSTEM_ROLE");
+        Assert.Equal((long)all.Length, await api.Sql("SELECT count(*) FROM iam.role_permissions WHERE role_id=@id", ("id", adminRole)));
+        Assert.Equal(1, await api.Sql("SELECT version FROM iam.roles WHERE id=@id", ("id", adminRole)));
+        Assert.Equal(0L, await api.Sql("SELECT count(*) FROM audit.audit_events WHERE action='ROLE_PERMISSIONS_CHANGED'"));
+
+        Assert.Equal(HttpStatusCode.OK, (await browser.Write(HttpMethod.Put, $"/roles/{adminRole}/permissions",
+            new { version = 1, permissionIds = all })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Other_system_roles_can_gain_and_lose_permissions()
+    {
+        await using var api = await postgres.IsolatedApi();
+        await api.SeedUser("admin-a", "SYSTEM_ADMIN");
+        var role = await api.RoleId("OPERATIONS_STAFF");
+        var audit = (Guid)(await api.Sql("SELECT id FROM iam.permissions WHERE code='AUDIT_VIEW'"))!;
+        using var browser = api.Browser();
+        Assert.Equal(HttpStatusCode.OK, (await browser.Login("admin-a")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await browser.Write(HttpMethod.Put, $"/roles/{role}/permissions",
+            new { version = 1, permissionIds = new[] { audit } })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await browser.Write(HttpMethod.Put, $"/roles/{role}/permissions",
+            new { version = 2, permissionIds = Array.Empty<Guid>() })).StatusCode);
+        Assert.Equal(0L, await api.Sql("SELECT count(*) FROM iam.role_permissions WHERE role_id=@id", ("id", role)));
+    }
+
     [Fact]
     public async Task Avatar_is_signature_validated_and_available_to_any_signed_in_account()
     {
