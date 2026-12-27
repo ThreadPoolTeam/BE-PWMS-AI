@@ -58,13 +58,14 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
             await audit.Write(new OperationContext(null, null, null, null, null, userRequest.TraceId),
                 "INVITATION_PASSWORD_ISSUED", "USER", user.Id, token, after: new { invite.ExpiresAt, invite.Attempts });
 
-            return new IdentityMail(user.Email!, "Thư mời sử dụng PWMS", $"""
+            const string subject = "Thông tin đăng nhập và xác thực tài khoản PWMS";
+            return new IdentityMail(user.Email!, subject, $"""
                 Xin chào {user.FullName},
                 Địa chỉ đăng nhập: {mail.LoginUrl}
                 Tên đăng nhập: {user.UserName}
                 Mật khẩu tạm: {temporaryPassword}
                 Mật khẩu tạm có hiệu lực 72 giờ. Hãy xác thực email và đổi mật khẩu sau khi đăng nhập.
-                """, user.Id);
+                """, IdentityMailTemplates.AccountCredentials(subject, user.FullName, user.UserName!, temporaryPassword, mail.LoginUrl), user.Id);
         }, ct);
 
     public async Task<bool> CanSend(OutboxMessage job, IdentityMail message, CancellationToken ct)
@@ -127,8 +128,11 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
         var issued = await codes.Issue(user, purpose, deliveryId, now, ct);
         if (issued is not var (otp, expiresAt)) return null;
         var minutes = Math.Max(1, (int)(expiresAt - now).TotalMinutes);
-        var subject = purpose == EmailOtp.ResetPassword ? "Mã đặt lại mật khẩu PWMS" : "Mã xác thực email PWMS";
-        return new IdentityMail(user.Email!, subject, $"Mã xác thực: {otp}{Environment.NewLine}Mã có hiệu lực {minutes} phút.", user.Id);
+        var reset = purpose == EmailOtp.ResetPassword;
+        var subject = reset ? "Mã đặt lại mật khẩu PWMS" : "Mã xác thực email PWMS";
+        var html = reset ? IdentityMailTemplates.ResetPassword(subject, user.FullName, otp, minutes)
+            : IdentityMailTemplates.VerifyEmail(subject, user.FullName, otp, minutes);
+        return new IdentityMail(user.Email!, subject, $"Mã xác thực: {otp}{Environment.NewLine}Mã có hiệu lực {minutes} phút.", html, user.Id);
     }
 
     private static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, JsonSerializerOptions.Web)

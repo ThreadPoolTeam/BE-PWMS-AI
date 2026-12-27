@@ -50,7 +50,7 @@ public sealed class IdentityRereviewTests(PostgresFixture postgres) : IClassFixt
         api.Clock.Advance(TimeSpan.FromMinutes(2));
         await WaitForState(api, "ACCOUNT_INVITATION", "SKIPPED", 2);
 
-        Assert.Equal(0, api.Mail.Count("Thư mời"));
+        Assert.Equal(0, api.Mail.Count("Thông tin đăng nhập"));
         Assert.Equal(false, await api.Sql("SELECT must_change_password FROM iam.users WHERE id=@id", ("id", id)));
         Assert.Equal(HttpStatusCode.OK, (await owner.Login("second", NewPassword)).StatusCode);
     }
@@ -81,7 +81,7 @@ public sealed class IdentityRereviewTests(PostgresFixture postgres) : IClassFixt
                 new { version, reason = "Kiểm tra" })).StatusCode);
         }
 
-        var body = await api.Mail.WaitFor("invite@example.test", "Thư mời");
+        var body = await api.Mail.WaitFor("invite@example.test", "Thông tin đăng nhập");
         var password = Regex.Match(body, @"Mật khẩu tạm: ([A-Za-z0-9]+)").Groups[1].Value;
         Assert.Equal(HttpStatusCode.OK, (await guest.Login("invite", password)).StatusCode);
     }

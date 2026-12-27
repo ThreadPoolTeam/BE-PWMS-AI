@@ -70,7 +70,7 @@ internal static partial class SuccessCases
                 User(view, created, 1);
                 Assert.False(view.GetProperty("emailConfirmed").GetBoolean());
                 Assert.True(view.GetProperty("mustChangePassword").GetBoolean());
-                var invite = await api.Mail.WaitFor("created@example.test", "Thư mời");
+                var invite = await api.Mail.WaitFor("created@example.test", "Thông tin đăng nhập");
                 Assert.Matches("Mật khẩu tạm: [A-HJ-NP-Za-km-z2-9]{16}", invite);
                 Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.account_invitations WHERE user_id=@id", ("id", created)));
                 Assert.Equal("0001", await api.Sql("SELECT employee_code FROM iam.users WHERE id=@id", ("id", created)));
@@ -120,7 +120,7 @@ internal static partial class SuccessCases
                 Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.user_sessions WHERE user_id=@id AND revoked_at IS NOT NULL", id));
                 break;
             case (_, "/users/{id}/resend-invitation"):
-                await api.Mail.WaitFor("contractstaff@example.test", "Thư mời");
+                await api.Mail.WaitFor("contractstaff@example.test", "Thông tin đăng nhập");
                 Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.account_invitations WHERE user_id=@id", id));
                 break;
             case (_, "/users/imports/{id}"):
@@ -147,7 +147,7 @@ internal static partial class SuccessCases
         Assert.Equal($"/api/v1/users/imports/{batch}", execute.Headers.Location?.AbsolutePath);
         Assert.Equal(1, await api.Sql("SELECT total FROM iam.user_imports WHERE id=@id", ("id", batch)));
         Assert.Equal("0900010000", await api.Sql("SELECT phone_number FROM iam.users WHERE user_name='imported0'"));
-        await api.Mail.WaitFor("imported0@example.test", "Thư mời");
+        await api.Mail.WaitFor("imported0@example.test", "Thông tin đăng nhập");
         Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.account_invitations WHERE import_id=@id", ("id", batch)));
     }
 }

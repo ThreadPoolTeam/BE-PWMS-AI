@@ -26,7 +26,7 @@ public sealed class IdentityMailTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.False((await TestBrowser.Json(created)).TryGetProperty("temporaryPassword", out _));
 
-        var invite = await api.Mail.WaitFor(email, "Thư mời");
+        var invite = await api.Mail.WaitFor(email, "Thông tin đăng nhập");
         var password = Regex.Match(invite, @"Mật khẩu tạm: ([\w-]+)").Groups[1].Value;
         IdentityLiveRegressionTests.AssertTemporaryPassword(password);
         Assert.Equal(HttpStatusCode.OK, (await staff.Login("staff", password)).StatusCode);
@@ -98,12 +98,12 @@ public sealed class IdentityMailTests(PostgresFixture postgres) : IClassFixture<
         var send = await admin.Request(HttpMethod.Post, "/users/import?dryRun=false", Workbook(bytes), csrf);
         Assert.Equal(HttpStatusCode.Created, send.StatusCode);
         var id = (await TestBrowser.Json(send)).GetProperty("id").GetGuid();
-        await api.Mail.WaitFor("first@example.test", "Thư mời");
-        await api.Mail.WaitFor("second@example.test", "Thư mời");
+        await api.Mail.WaitFor("first@example.test", "Thông tin đăng nhập");
+        await api.Mail.WaitFor("second@example.test", "Thông tin đăng nhập");
         var status = await admin.Get($"/users/imports/{id}");
         Assert.Equal(HttpStatusCode.OK, status.StatusCode);
         Assert.Equal(2, (await TestBrowser.Json(status)).GetProperty("total").GetInt32());
-        Assert.Equal(2, api.Mail.Count("Thư mời"));
+        Assert.Equal(2, api.Mail.Count("Thông tin đăng nhập"));
         Assert.Equal(2L, await api.Sql("SELECT count(*) FROM audit.audit_events WHERE action='USER_IMPORTED' AND after_json ? 'roleIds'"));
         Assert.Equal("0001", await api.Sql("SELECT employee_code FROM iam.users WHERE user_name='first'"));
         Assert.Equal("0900010000", await api.Sql("SELECT phone_number FROM iam.users WHERE user_name='first'"));

@@ -60,12 +60,12 @@ public sealed class ResourceStateContract(PostgresFixture postgres) : IClassFixt
         body["isActive"] = true;
         using var control = await env.Send(admin, route, body: body);
         await ContractAssert.Success(control, 201);
-        await env.Identity.Mail.WaitFor("activecontrol@example.test", "Thư mời");
-        Assert.Equal(1, env.Identity.Mail.Count("Thư mời"));
+        await env.Identity.Mail.WaitFor("activecontrol@example.test", "Thông tin đăng nhập");
+        Assert.Equal(1, env.Identity.Mail.Count("Thông tin đăng nhập"));
         using var activated = await env.Send(admin, ContractRoutes.Find("POST", "/users/{id}/activate"), $"/users/{id}/activate");
         Assert.True((await ContractAssert.Success(activated, 200)).GetProperty("isActive").GetBoolean());
-        await env.Identity.Mail.WaitFor("created@example.test", "Thư mời");
-        Assert.Equal(2, env.Identity.Mail.Count("Thư mời"));
+        await env.Identity.Mail.WaitFor("created@example.test", "Thông tin đăng nhập");
+        Assert.Equal(2, env.Identity.Mail.Count("Thông tin đăng nhập"));
     }
 
     [Fact]

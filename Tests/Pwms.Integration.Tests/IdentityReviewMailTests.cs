@@ -29,7 +29,7 @@ public sealed class IdentityReviewMailTests(PostgresFixture postgres) : IClassFi
         var path = $"/users/{id}";
         Assert.Equal(HttpStatusCode.OK, (await admin.Write(HttpMethod.Post, path + "/activate",
             new { version = 1, reason = "Kiểm tra" })).StatusCode);
-        var old = Temporary(await api.Mail.WaitFor("old@example.test", "Thư mời"));
+        var old = Temporary(await api.Mail.WaitFor("old@example.test", "Thông tin đăng nhập"));
         var user = await TestBrowser.Json(await admin.Get(path));
         Assert.Equal(HttpStatusCode.OK, (await admin.Write(HttpMethod.Post, path + "/deactivate",
             new { version = user.GetProperty("version").GetInt32(), reason = "Kiểm tra" })).StatusCode);
@@ -40,7 +40,7 @@ public sealed class IdentityReviewMailTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(true, await api.Sql("SELECT password_hash = '' FROM iam.users WHERE id=@id", ("id", id)));
         Assert.Equal(HttpStatusCode.OK, (await admin.Write(HttpMethod.Post, path + "/activate",
             new { version = edit.version + 1, reason = "Kiểm tra" })).StatusCode);
-        var renewed = Temporary(await api.Mail.WaitFor("new@example.test", "Thư mời"));
+        var renewed = Temporary(await api.Mail.WaitFor("new@example.test", "Thông tin đăng nhập"));
         await TestBrowser.Code(await guest.Login("invite", old), 401, "INVALID_CREDENTIALS");
         Assert.Equal(HttpStatusCode.OK, (await guest.Login("invite", renewed)).StatusCode);
     }
@@ -109,7 +109,7 @@ public sealed class IdentityReviewMailTests(PostgresFixture postgres) : IClassFi
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         api.Mail.BeforeSend = async (message, ct) =>
         {
-            if (!message.Subject.Contains("Thư mời", StringComparison.Ordinal)) return;
+            if (!message.Subject.Contains("Thông tin đăng nhập", StringComparison.Ordinal)) return;
             started.TrySetResult();
             await release.Task.WaitAsync(ct);
         };

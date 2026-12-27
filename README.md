@@ -107,7 +107,7 @@ SMTP dev và database của test phải dùng cấu hình riêng. SMTP có thể
 - Sau đăng nhập, đọc `emailConfirmed` và `mustChangePassword` theo thứ tự. Trạng thái cần xác thực email dùng `POST /auth/email-verification/send` và `POST /auth/email-verification/confirm`. Sau đó gọi `PUT /profile/password` với `currentPassword`, `newPassword`, `confirmPassword`.
 - Quên mật khẩu có ba bước `POST /auth/forgot-password`, `POST /auth/forgot-password/verify-otp`, và `POST /auth/reset-password`. FE giữ `resetToken` trong bộ nhớ của luồng đặt lại cho đến khi gửi `resetToken`, `newPassword`, `confirmPassword`.
 - Khi lưu số điện thoại qua PUT /profile, gửi kèm version vừa đọc. Nếu nhận 409 VERSION_CONFLICT, tải lại hồ sơ trước khi lưu.
-- Tạo người dùng trả hồ sơ. Mật khẩu tạm được gửi qua thư mời. Import nhận tệp mẫu `.xlsx` và mặc định chỉ xem trước. Tạo thật với `dryRun=false` và theo dõi qua `GET /users/imports/{id}`.
+- Tạo người dùng trả hồ sơ. Mật khẩu tạm được gửi qua thư thông tin đăng nhập. Mẫu thư nằm ở `Modules/Authentication/Infrastructure/MailTemplates`. Import nhận tệp mẫu `.xlsx` và mặc định chỉ xem trước. Tạo thật với `dryRun=false` và theo dõi qua `GET /users/imports/{id}`.
 
 ## Test
 

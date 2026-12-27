@@ -12,6 +12,9 @@
     <PackageReference Include="ClosedXML" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Infrastructure/MailTemplates/*" LogicalName="Authentication.MailTemplates.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Pwms.Integration.Tests" />
   </ItemGroup>
 </Project>
