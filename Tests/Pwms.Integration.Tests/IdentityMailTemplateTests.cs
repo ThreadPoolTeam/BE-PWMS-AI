@@ -39,6 +39,17 @@ public sealed class IdentityMailTemplateTests
     }
 
     [Fact]
+    public void Email_change_notice_names_the_owner_and_carries_no_code_or_link()
+    {
+        var html = IdentityMailTemplates.EmailChanged("Tiêu đề", "Minh");
+
+        Assert.Contains(">Minh<", html);
+        Assert.Contains("báo ngay cho người quản lý", html);
+        Assert.DoesNotContain("href=", html);
+        AssertComplete(html);
+    }
+
+    [Fact]
     public void Values_are_encoded_and_never_expanded_as_placeholders()
     {
         var html = IdentityMailTemplates.AccountCreated("Tiêu đề", "<img src=x onerror=alert(1)>", "{{link}}", Login);

@@ -36,6 +36,11 @@ internal interface IUserMemberships
     Task<bool> HasMembers(Guid roleId, CancellationToken ct);
 }
 
+internal interface IEmailChangeNotice
+{
+    Task Enqueue(Guid userId, string priorEmail, OperationContext actor, CancellationToken ct);
+}
+
 internal interface IAccountInvitations
 {
     Task Enqueue(User user, Guid? importId, OperationContext actor, CancellationToken ct);

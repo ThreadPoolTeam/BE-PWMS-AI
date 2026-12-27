@@ -1,7 +1,8 @@
 namespace Authentication.Application.Features.UpdateUser;
 
 internal sealed class UpdateUserHandler(UserAccountChanges changes, IIdentityAccounts queries, IUserDirectory directory,
-    IIdentityPasswords passwords, IIdentitySessions sessions, IAccountInvitations invitations, IIdentityOtp codes) : IUpdateUser
+    IIdentityPasswords passwords, IIdentitySessions sessions, IAccountInvitations invitations, IIdentityOtp codes,
+    IEmailChangeNotice notice) : IUpdateUser
 {
     public Task<UserView> Execute(Guid id, UpdateUserRequest request, OperationContext actor, CancellationToken ct) =>
         changes.Execute(id, request.Version, actor, "USER_UPDATED", null, async (user, _, now, token) =>
@@ -32,6 +33,8 @@ internal sealed class UpdateUserHandler(UserAccountChanges changes, IIdentityAcc
             };
             if (!emailChanged) return contactChanges;
 
+            // An address nobody verified may belong to a stranger, so only a verified one is told.
+            if (user.EmailConfirmed && priorEmail is not null) await notice.Enqueue(user.Id, priorEmail, actor, token);
             user.EmailConfirmed = false;
             await passwords.InvalidateResetTokens(user.Id, now, token);
             await codes.Invalidate(user.Id, now, token);

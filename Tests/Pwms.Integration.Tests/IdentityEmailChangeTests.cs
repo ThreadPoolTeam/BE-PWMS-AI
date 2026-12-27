@@ -51,6 +51,27 @@ public sealed class IdentityEmailChangeTests(PostgresFixture postgres) : IClassF
             422, "OTP_INVALID_OR_EXPIRED");
     }
 
+    [Fact]
+    public async Task Previous_verified_email_is_told_once_and_is_not_kept_in_the_outbox()
+    {
+        await using var api = await postgres.IsolatedApi();
+        var id = await Prepare(api);
+        using var admin = api.Browser();
+        Assert.Equal(HttpStatusCode.OK, (await admin.Login("admin")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ChangeEmail(admin, id)).StatusCode);
+        var body = await api.Mail.WaitFor("staff@example.test", "đã bị thay đổi");
+        Assert.DoesNotContain(NewEmail, body);
+        await WaitForState(api, "EMAIL_CHANGED", "SENT");
+
+        // The address above was never verified, so a second change tells nobody.
+        Assert.Equal(HttpStatusCode.OK, (await ChangeEmail(admin, id, 2, "third@example.test")).StatusCode);
+        Assert.Equal(1L, await api.Sql("SELECT count(*) FROM infra.outbox WHERE event_type='EMAIL_CHANGED'"));
+
+        api.Clock.Advance(TimeSpan.FromHours(2));
+        using var restarted = api.Factory.WithWebHostBuilder(_ => { }).CreateClient();
+        await WaitFor(api, "SELECT count(*) FROM infra.outbox WHERE event_type='EMAIL_CHANGED' AND NOT payload ? 'email'");
+    }
+
     private static async Task<Guid> Prepare(IdentityFixture api)
     {
         await api.SeedUser("admin", "SYSTEM_ADMIN");
@@ -64,11 +85,13 @@ public sealed class IdentityEmailChangeTests(PostgresFixture postgres) : IClassF
             version, email, employeeCode = "staff", fullName = "staff", department = "Kho"
         });
 
-    private static async Task WaitForState(IdentityFixture api, string eventType, string state)
+    private static Task WaitForState(IdentityFixture api, string eventType, string state) =>
+        WaitFor(api, $"SELECT count(*) FROM infra.outbox WHERE event_type='{eventType}' AND state='{state}'");
+
+    private static async Task WaitFor(IdentityFixture api, string countSql)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        while ((long)(await api.Sql("SELECT count(*) FROM infra.outbox WHERE event_type=@type AND state=@state",
-                   ("type", eventType), ("state", state)))! == 0)
+        while ((long)(await api.Sql(countSql))! == 0)
             await Task.Delay(100, timeout.Token);
     }
 }

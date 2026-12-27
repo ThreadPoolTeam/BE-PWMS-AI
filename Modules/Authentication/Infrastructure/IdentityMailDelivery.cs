@@ -37,6 +37,8 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
                 return await PrepareOtp(owner, EmailOtp.ResetPassword, job.EventId, now, token);
             }
 
+            if (job.EventType == EmailChangeNotice.EventType) return await PrepareEmailChanged(job, token);
+
             var userRequest = Read<UserMailRequest>(job.Payload);
             var user = await queries.LockUser(userRequest.UserId, token);
             if (user is not { IsActive: true }) return null;
@@ -76,6 +78,9 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
         if (!await infra.Outbox.AnyAsync(m => m.EventId == job.EventId && m.Destination == job.Destination &&
                 m.State == OutboxState.Leased && m.Attempts == job.Attempts && m.LeaseUntil > now, ct))
             return false;
+
+        // This mail goes to the previous address, which no longer matches the account.
+        if (job.EventType == EmailChangeNotice.EventType) return true;
 
         if (!await db.Users.AnyAsync(u => u.Id == message.UserId && u.IsActive && u.Email == message.Email, ct))
             return false;
@@ -124,6 +129,20 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
                     new { Status = invitationStatus, job.Attempts }, succeeded: sent);
             return updated;
         }, ct);
+
+    private async Task<IdentityMail?> PrepareEmailChanged(OutboxMessage job, CancellationToken ct)
+    {
+        var change = Read<EmailChangedMessage>(job.Payload);
+        var fullName = await db.Users.Where(u => u.Id == change.UserId).Select(u => u.FullName).SingleOrDefaultAsync(ct);
+        if (fullName is null) return null;
+
+        const string subject = "Email đăng nhập PWMS của bạn đã bị thay đổi";
+        return new IdentityMail(change.Email, subject, $"""
+            Xin chào {fullName},
+            Quản trị viên vừa đổi email đăng nhập PWMS-AI của bạn sang một địa chỉ khác. Địa chỉ này không còn dùng để đăng nhập được nữa.
+            Nếu bạn không yêu cầu thay đổi này, hãy báo ngay cho người quản lý của bạn.
+            """, IdentityMailTemplates.EmailChanged(subject, fullName), change.UserId);
+    }
 
     private async Task<IdentityMail?> PrepareOtp(User user, string purpose, Guid deliveryId, DateTimeOffset now, CancellationToken ct)
     {

@@ -117,6 +117,7 @@ public static class AuthenticationModule
         services.AddScoped<IAdminGuard>(s => s.GetRequiredService<AdminGuard>());
         services.AddScoped<IUserMemberships, UserMemberships>();
         services.AddScoped<IAccountInvitations>(s => s.GetRequiredService<Invitations>());
+        services.AddScoped<IEmailChangeNotice, EmailChangeNotice>();
         services.AddScoped<UserAccountChanges>();
         services.AddScoped<IListUsers, ListUsersHandler>();
         services.AddScoped<IGetUser, GetUserHandler>();

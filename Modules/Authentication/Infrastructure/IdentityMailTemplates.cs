@@ -13,6 +13,7 @@ internal static partial class IdentityMailTemplates
     private static readonly string AccountCreatedPage = Page("AccountCreated.html");
     private static readonly string VerifyEmailPage = Page("VerifyEmail.html");
     private static readonly string ResetPasswordPage = Page("ResetPassword.html");
+    private static readonly string EmailChangedPage = Page("EmailChanged.html");
 
     public static byte[] Logo { get; } = ReadBytes("pwms-mark.png");
 
@@ -31,6 +32,14 @@ internal static partial class IdentityMailTemplates
 
     public static string ResetPassword(string subject, string fullName, string otp, int minutes) =>
         Otp(ResetPasswordPage, subject, "Nhập mã trong thư để đặt mật khẩu mới.", fullName, otp, minutes);
+
+    public static string EmailChanged(string subject, string fullName) =>
+        Fill(EmailChangedPage, new()
+        {
+            ["subject"] = subject,
+            ["preheader"] = "Báo ngay cho người quản lý nếu bạn không yêu cầu thay đổi này.",
+            ["fullName"] = fullName
+        });
 
     private static string Otp(string page, string subject, string preheader, string fullName, string otp, int minutes) =>
         Fill(page, new()
