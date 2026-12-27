@@ -52,14 +52,19 @@ public abstract partial class EndpointContract(PostgresFixture postgres, ITestOu
                 });
             }
         }
-        if (route.Setup is not (SetupAccess.Email or SetupAccess.Both))
-            await SetupDenied(env, route, confirmed: false, "EMAIL_VERIFICATION_REQUIRED");
-        if (route.Setup is not (SetupAccess.Password or SetupAccess.Both))
-            await SetupDenied(env, route, confirmed: true, "PASSWORD_CHANGE_REQUIRED");
+        if (!route.Unverified)
+        {
+            using var unverified = await env.LoginUnverified("needs-email");
+            await Case("unverified email", async () =>
+            {
+                using var response = await env.Send(unverified, route);
+                await ContractAssert.Problem(response, 403, "EMAIL_VERIFICATION_REQUIRED", []);
+            });
+        }
 
         var isEmailOtp = path.StartsWith("/auth/email-verification/");
         if (isEmailOtp)
-            await env.Identity.SeedUser("pending", "WAREHOUSE_STAFF", confirmed: false, mustChange: true);
+            await env.Identity.SeedUser("pending", "WAREHOUSE_STAFF", confirmed: false);
         using var authorized = await env.Login(isEmailOtp ? "pending" : "contractadmin");
         await RouteCases(env, route, authorized);
         await QueryCases(env, route, authorized);
@@ -75,17 +80,6 @@ public abstract partial class EndpointContract(PostgresFixture postgres, ITestOu
         using var admin = await env.Login();
         await Case("success and persisted state", () => SuccessCases.Run(env, route, admin));
         Finish();
-    }
-
-    private async Task SetupDenied(ContractEnvironment env, ContractRoute route, bool confirmed, string code)
-    {
-        var user = confirmed ? "needs-password" : "needs-email";
-        using var browser = await env.LoginDuringAccountSetup(user, confirmed);
-        await Case(code, async () =>
-        {
-            using var response = await env.Send(browser, route);
-            await ContractAssert.Problem(response, 403, code, []);
-        });
     }
 
     private async Task RouteCases(ContractEnvironment env, ContractRoute route, TestBrowser browser)

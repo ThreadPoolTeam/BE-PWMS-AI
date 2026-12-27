@@ -70,7 +70,7 @@ public sealed class IdentityAdministrationTests(PostgresFixture postgres) : ICla
             """);
         using var browser = api.Browser();
         Assert.Equal(HttpStatusCode.OK, (await browser.Login("limited")).StatusCode);
-        await TestBrowser.Code(await browser.Write(HttpMethod.Post, $"/users/{admin}/reset-password",
+        await TestBrowser.Code(await browser.Write(HttpMethod.Post, $"/users/{admin}/revoke-sessions",
             new { version = 1, reason = "Kiểm tra quyền" }), 403, "FORBIDDEN");
         await TestBrowser.Code(await browser.Write(HttpMethod.Put, $"/users/{victim}/roles",
             new { version = 1, roleIds = new[] { adminRole } }), 403, "FORBIDDEN");
@@ -115,11 +115,12 @@ public sealed class IdentityAdministrationTests(PostgresFixture postgres) : ICla
         await using var api = await postgres.IsolatedApi();
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["CreateAdmin:UserName"] = "admin",
             ["CreateAdmin:Email"] = "admin@example.test",
             ["CreateAdmin:EmployeeCode"] = "ADM001",
             ["CreateAdmin:FullName"] = "Quản trị viên",
             ["CreateAdmin:Department"] = "Hệ thống",
+            ["CreateAdmin:Password"] = TestBrowser.Password,
+            ["CreateAdmin:ConfirmPassword"] = TestBrowser.Password,
         }).Build();
         using var output1 = new StringWriter();
         using var output2 = new StringWriter();
@@ -127,9 +128,11 @@ public sealed class IdentityAdministrationTests(PostgresFixture postgres) : ICla
             CreateAdminCommand.Run(api.Factory.Services, config, TextReader.Null, output1, TextWriter.Null),
             CreateAdminCommand.Run(api.Factory.Services, config, TextReader.Null, output2, TextWriter.Null));
         Assert.Equal(new[] { 0, 1 }, attempts.Order());
-        Assert.Single(new[] { output1, output2 }, x => x.ToString().StartsWith("Mật khẩu tạm: ", StringComparison.Ordinal));
+        Assert.Single(new[] { output1, output2 }, x => x.ToString().StartsWith("Đã tạo quản trị viên", StringComparison.Ordinal));
         Assert.Equal(1L, await api.Sql("SELECT count(*) FROM audit.audit_events WHERE action='ADMIN_BOOTSTRAPPED'"));
-        Assert.Equal(true, await api.Sql("SELECT email_confirmed AND temporary_password_expires_at IS NULL FROM iam.users"));
+        using var admin = api.Browser();
+        Assert.Equal(HttpStatusCode.OK, (await admin.Login("admin")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.Get("/users")).StatusCode);
 
         foreach (var sql in new[] { "UPDATE audit.audit_events SET reason='changed'", "DELETE FROM audit.audit_events",
                      "TRUNCATE audit.audit_events" })
@@ -141,18 +144,29 @@ public sealed class IdentityAdministrationTests(PostgresFixture postgres) : ICla
     {
         await using var api = await postgres.IsolatedApi();
         var config = new ConfigurationBuilder().Build();
-        using var input = new StringReader("bootstrap\nbootstrap@example.test\nVN0001\nNguyễn Thị Ánh\nQuản trị hệ thống\n");
+        using var input = new StringReader(
+            $"bootstrap@example.test\nVN0001\nNguyễn Thị Ánh\nQuản trị hệ thống\n{TestBrowser.Password}\n{TestBrowser.Password}\n");
         using var output = new StringWriter();
         using var error = new StringWriter();
         var result = await CreateAdminCommand.Run(api.Factory.Services, config, input, output, error);
         Assert.Equal(0, result);
         Assert.Equal(string.Empty, error.ToString());
-        Assert.True(output.ToString().Contains("Tên đăng nhập", StringComparison.Ordinal));
-        var temporary = System.Text.RegularExpressions.Regex.Match(output.ToString(),
-            "Mật khẩu tạm: ([A-Za-z2-9]+)").Groups[1].Value;
-        IdentityLiveRegressionTests.AssertTemporaryPassword(temporary);
-        Assert.Equal("Nguyễn Thị Ánh", await api.Sql("SELECT full_name FROM iam.users WHERE user_name='bootstrap'"));
-        Assert.Equal("Quản trị hệ thống", await api.Sql("SELECT department FROM iam.users WHERE user_name='bootstrap'"));
+        Assert.Contains("Nhập lại mật khẩu", output.ToString());
+        Assert.DoesNotContain(TestBrowser.Password, output.ToString());
+        Assert.Equal("Nguyễn Thị Ánh", await api.Sql("SELECT full_name FROM iam.users WHERE email='bootstrap@example.test'"));
+        Assert.Equal("Quản trị hệ thống", await api.Sql("SELECT department FROM iam.users WHERE email='bootstrap@example.test'"));
+    }
+
+    [Fact]
+    public async Task Bootstrap_explains_a_rejected_password_and_creates_nothing()
+    {
+        await using var api = await postgres.IsolatedApi();
+        using var input = new StringReader("bootstrap@example.test\nVN0001\nQuản trị viên\nKho\nNgan7\nKhac7\n");
+        using var error = new StringWriter();
+        Assert.Equal(1, await CreateAdminCommand.Run(api.Factory.Services, new ConfigurationBuilder().Build(), input, TextWriter.Null, error));
+        Assert.Contains("từ 10 đến 128 ký tự", error.ToString());
+        Assert.Contains("Mật khẩu xác nhận không khớp", error.ToString());
+        Assert.Equal(0L, await api.Sql("SELECT count(*) FROM iam.users"));
     }
 
     private static MultipartFormDataContent Upload(byte[] bytes)

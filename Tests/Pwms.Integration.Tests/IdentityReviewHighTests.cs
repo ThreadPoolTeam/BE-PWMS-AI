@@ -9,7 +9,7 @@ public sealed class IdentityReviewHighTests(PostgresFixture postgres) : IClassFi
     public async Task C02_email_verification_keeps_only_the_proven_session()
     {
         await using var api = await postgres.IsolatedApi();
-        await api.SeedUser("staff", "WAREHOUSE_STAFF", confirmed: false, mustChange: true);
+        await api.SeedUser("staff", "WAREHOUSE_STAFF", confirmed: false);
         using var proven = api.Browser();
         using var other = api.Browser();
         Assert.Equal(HttpStatusCode.OK, (await proven.Login("staff")).StatusCode);
@@ -24,9 +24,7 @@ public sealed class IdentityReviewHighTests(PostgresFixture postgres) : IClassFi
         const string freshPassword = "Fresh-Warehouse-72";
         var change = new { currentPassword = TestBrowser.Password, newPassword = freshPassword, confirmPassword = freshPassword };
         Assert.Equal(HttpStatusCode.OK, (await other.Login("staff")).StatusCode);
-        var reentered = await TestBrowser.Json(await other.Get("/profile"));
-        Assert.False(reentered.GetProperty("emailConfirmed").GetBoolean());
-        await TestBrowser.Code(await other.Write(HttpMethod.Put, "/profile/password", change), 403, "EMAIL_VERIFICATION_REQUIRED");
+        Assert.True((await TestBrowser.Json(await other.Get("/profile"))).GetProperty("emailConfirmed").GetBoolean());
         Assert.Equal(HttpStatusCode.NoContent, (await proven.Write(HttpMethod.Put, "/profile/password", change)).StatusCode);
     }
 
@@ -75,7 +73,7 @@ public sealed class IdentityReviewHighTests(PostgresFixture postgres) : IClassFi
     {
         await using var api = await postgres.IsolatedApi();
         var original = await api.SeedUser("first-admin", "SYSTEM_ADMIN");
-        var invited = await api.SeedUser("invited-admin", "SYSTEM_ADMIN", confirmed: false, mustChange: true);
+        var invited = await api.SeedUser("invited-admin", "SYSTEM_ADMIN", confirmed: false, activated: false);
         using var browser = api.Browser();
         Assert.Equal(HttpStatusCode.OK, (await browser.Login("first-admin")).StatusCode);
         var staff = await api.RoleId("WAREHOUSE_STAFF");
@@ -85,7 +83,7 @@ public sealed class IdentityReviewHighTests(PostgresFixture postgres) : IClassFi
         await TestBrowser.Code(await browser.Write(HttpMethod.Put, path, change), 409, "LAST_ADMIN");
         await api.Sql("UPDATE iam.users SET email_confirmed=true WHERE id=@id", ("id", invited));
         await TestBrowser.Code(await browser.Write(HttpMethod.Put, path, change), 409, "LAST_ADMIN");
-        await api.Sql("UPDATE iam.users SET must_change_password=false WHERE id=@id", ("id", invited));
+        await api.Sql("UPDATE iam.users SET activated_at=now() WHERE id=@id", ("id", invited));
         Assert.Equal(HttpStatusCode.OK, (await browser.Write(HttpMethod.Put, path, change)).StatusCode);
     }
 }

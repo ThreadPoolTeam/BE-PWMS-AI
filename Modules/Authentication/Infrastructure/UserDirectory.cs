@@ -12,8 +12,8 @@ internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries querie
         from user in source.AsNoTracking()
         join invitation in db.Invitations.AsNoTracking() on user.Id equals invitation.UserId into invitations
         from invitation in invitations.DefaultIfEmpty()
-        select new UserView(user.Id, user.UserName!, user.Email!, user.EmployeeCode, user.FullName,
-            user.Department, user.PhoneNumber, user.AvatarKey != null, user.IsActive, user.MustChangePassword,
+        select new UserView(user.Id, user.Email!, user.EmployeeCode, user.FullName,
+            user.Department, user.PhoneNumber, user.AvatarKey != null, user.IsActive, user.ActivatedAt != null,
             user.LockoutEnd, user.DeactivationReason, user.Version, user.CreatedAt, user.UpdatedAt,
             (from membership in db.UserRoles
              join role in db.Roles on membership.RoleId equals role.Id
@@ -31,7 +31,7 @@ internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries querie
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var search = queries.NormalizeName(filter.Search);
-            query = query.Where(u => u.NormalizedUserName!.Contains(search) || u.NormalizedEmail!.Contains(search) ||
+            query = query.Where(u => u.NormalizedEmail!.Contains(search) ||
                 u.NormalizedEmployeeCode.Contains(search) || u.FullName.ToUpper().Contains(search));
         }
 
@@ -45,11 +45,10 @@ internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries querie
     private static async Task<UserView> Get(IQueryable<UserView> source, CancellationToken ct) =>
         await source.SingleOrDefaultAsync(ct) ?? throw Errors.NotFound();
 
-    public User New(string userName, string email, string employeeCode, string fullName, string department,
+    public User New(string email, string employeeCode, string fullName, string department,
         string? phoneNumber, bool isActive, DateTimeOffset now)
     {
-        var user = new User { Id = Guid.CreateVersion7(), UserName = userName.Trim(),
-            NormalizedUserName = queries.NormalizeName(userName), EmployeeCode = employeeCode.Trim(),
+        var user = new User { Id = Guid.CreateVersion7(), EmployeeCode = employeeCode.Trim(),
             NormalizedEmployeeCode = queries.NormalizeName(employeeCode), FullName = fullName.Trim(),
             Department = department.Trim(), Email = email.Trim(), NormalizedEmail = queries.NormalizeEmail(email),
             PhoneNumber = RequestRules.Optional(phoneNumber), PasswordHash = string.Empty, IsActive = isActive,
@@ -61,12 +60,9 @@ internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries querie
     public async Task CheckDuplicateIdentifiers(User user, CancellationToken ct)
     {
         var matching = await db.Users.AsNoTracking().Where(u => u.Id != user.Id &&
-                (u.NormalizedUserName == user.NormalizedUserName || u.NormalizedEmail == user.NormalizedEmail ||
-                 u.NormalizedEmployeeCode == user.NormalizedEmployeeCode))
-            .Select(u => new { u.NormalizedUserName, u.NormalizedEmail, u.NormalizedEmployeeCode }).ToArrayAsync(ct);
+                (u.NormalizedEmail == user.NormalizedEmail || u.NormalizedEmployeeCode == user.NormalizedEmployeeCode))
+            .Select(u => new { u.NormalizedEmail, u.NormalizedEmployeeCode }).ToArrayAsync(ct);
         var errors = new Dictionary<string, string[]>();
-        if (matching.Any(u => u.NormalizedUserName == user.NormalizedUserName))
-            errors["userName"] = ["Tên đăng nhập đã tồn tại"];
         if (matching.Any(u => u.NormalizedEmail == user.NormalizedEmail))
             errors["email"] = ["Địa chỉ email đã tồn tại"];
         if (matching.Any(u => u.NormalizedEmployeeCode == user.NormalizedEmployeeCode))

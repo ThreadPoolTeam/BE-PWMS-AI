@@ -47,7 +47,7 @@ public sealed class WriteStateContract(PostgresFixture postgres) : IClassFixture
             Assert.Equal(rows, (await ContractAssert.Success(response, 200)).GetProperty("total").GetInt32());
         else
             await ContractAssert.Problem(response, status, "INVALID_SPREADSHEET", []);
-        Assert.Equal(0L, await env.Identity.Sql("SELECT count(*) FROM iam.users WHERE user_name LIKE 'imported%'"));
+        Assert.Equal(0L, await env.Identity.Sql("SELECT count(*) FROM iam.users WHERE email LIKE 'imported%'"));
     }
 
     [Fact]
@@ -88,12 +88,12 @@ public sealed class WriteStateContract(PostgresFixture postgres) : IClassFixture
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    public async Task Incomplete_administrator_cannot_replace_the_last_usable_administrator(bool confirmed, bool mustChange)
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Incomplete_administrator_cannot_replace_the_last_usable_administrator(bool confirmed, bool activated)
     {
         await using var env = await ContractEnvironment.Start(postgres);
-        await env.Identity.SeedUser("incomplete", "SYSTEM_ADMIN", confirmed: confirmed, mustChange: mustChange);
+        await env.Identity.SeedUser("incomplete", "SYSTEM_ADMIN", confirmed: confirmed, activated: activated);
         using var admin = await env.Login();
         using var response = await env.Send(admin, ContractRoutes.Find("PUT", "/users/{id}/roles"),
             $"/users/{env.AdminId}/roles");

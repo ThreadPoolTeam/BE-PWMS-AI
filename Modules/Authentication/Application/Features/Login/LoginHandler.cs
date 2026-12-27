@@ -9,9 +9,7 @@ internal sealed class LoginHandler(IIdentityAccounts accounts, IUnitOfWork unit,
 {
     public async Task<SessionGrant> Execute(LoginRequest request, OperationContext actor, CancellationToken ct)
     {
-        var name = request.UserName?.Trim();
-        var normalized = name is { Length: > 0 and <= 64 } && !name.Contains(char.MinValue)
-            ? accounts.NormalizeName(name) : string.Empty;
+        var normalized = RequestRules.IsEmail(request.Email) ? accounts.NormalizeEmail(request.Email!) : string.Empty;
         var entered = request.Password is { Length: > 0 and <= SecurityPolicy.PasswordMaxLength };
         var password = entered ? request.Password! : " ";
         var snapshot = await accounts.LookupLogin(normalized, ct);
@@ -19,7 +17,7 @@ internal sealed class LoginHandler(IIdentityAccounts accounts, IUnitOfWork unit,
 
         var grant = await unit.ExecuteAsync(async token =>
         {
-            var user = await accounts.LockUserByName(normalized, token);
+            var user = await accounts.LockUserByEmail(normalized, token);
             var hasPassword = !string.IsNullOrEmpty(user?.PasswordHash);
             // A reset or account change may have committed after reading the credential snapshot.
             var verification = user?.Id == snapshot?.Id && user?.PasswordHash == snapshot?.PasswordHash
@@ -28,7 +26,6 @@ internal sealed class LoginHandler(IIdentityAccounts accounts, IUnitOfWork unit,
             var policy = await accounts.Policy(token);
             var subject = actor with { UserId = user?.Id, Name = user?.FullName };
             if (user is null || !user.IsActive || user.IsLocked(now) || !entered || !hasPassword ||
-                (user.MustChangePassword && user.TemporaryPasswordExpiresAt <= now) ||
                 verification == PasswordVerificationResult.Failed)
             {
                 if (user is { IsActive: true } && !user.IsLocked(now))
@@ -47,12 +44,11 @@ internal sealed class LoginHandler(IIdentityAccounts accounts, IUnitOfWork unit,
             }
 
             user.ClearLockout();
-            user.ActivatedAt ??= now;
             if (verification == PasswordVerificationResult.SuccessRehashNeeded)
                 passwords.UpgradeHash(user, request.Password!);
 
             var session = sessions.Create(user, actor, policy, now);
-            if (!session.IsEmailVerified(user)) await codes.QueueVerification(user.Id, subject, token);
+            if (!user.EmailConfirmed) await codes.QueueVerification(user.Id, subject, token);
             var (_, issued) = sessions.Issue(user, session, policy, now);
             await accounts.Save(token);
             await audit.Write(subject, "LOGIN", "SESSION", session.Id, token, after: new { session.ExpiresAt });

@@ -14,8 +14,7 @@ internal sealed class VerifyPasswordResetOtpHandler(IIdentityAccounts accounts, 
             var normalized = RequestRules.IsEmail(email) ? accounts.NormalizeEmail(email!) : string.Empty;
             var owner = await codes.FindResetUser(normalized, token);
             var user = await accounts.LockUser(owner ?? Guid.Empty, token);
-            var allowed = user is { IsActive: true } && user.NormalizedEmail == normalized &&
-                          !user.InvitationExpired(clock.GetUtcNow());
+            var allowed = user is { IsActive: true, IsActivated: true } && user.NormalizedEmail == normalized;
             if (!await codes.Consume(allowed ? user!.Id : null, EmailOtp.ResetPassword, request.Otp, token))
                 return null;
 

@@ -6,7 +6,7 @@ namespace Authentication.Application.Features.CreateAdmin;
 internal sealed class CreateAdminHandler(IIdentityAccounts accounts, IUserMemberships memberships, IUnitOfWork unit,
     IUserDirectory directory, IIdentityPasswords passwords, IIdentityAudit audit, TimeProvider clock)
 {
-    public Task<string> Execute(CreateAdminRequest request, CancellationToken ct) =>
+    public Task Execute(CreateAdminRequest request, CancellationToken ct) =>
         unit.ExecuteAsync(async token =>
         {
             await accounts.LockAdministration(token);
@@ -14,17 +14,17 @@ internal sealed class CreateAdminHandler(IIdentityAccounts accounts, IUserMember
             if (await accounts.HasAdministrator(token) || await memberships.HasMembers(systemRole, token))
                 throw new AppException(409, IdentityCodes.BootstrapExists, "Hệ thống đã có quản trị viên");
 
-            var user = directory.New(request.UserName, request.Email, request.EmployeeCode, request.FullName,
+            var user = directory.New(request.Email, request.EmployeeCode, request.FullName,
                 request.Department, null, true, clock.GetUtcNow());
             user.EmailConfirmed = true;
-            var password = passwords.IssueTemporary(user, user.CreatedAt);
-            user.TemporaryPasswordExpiresAt = null;
+            user.ActivatedAt = user.CreatedAt;
+            await passwords.Change(user, request.Password, request.ConfirmPassword, await accounts.Policy(token), user.CreatedAt, token);
             memberships.Add(user.Id, [systemRole]);
             await accounts.Save(token);
 
             var actor = new OperationContext(null, null, null, null, null, Guid.CreateVersion7().ToString("N"));
             await audit.Write(actor, "ADMIN_BOOTSTRAPPED", "USER", user.Id, token,
                 after: new { user = UserAuditSnapshot.Capture(user), role = Access.SystemAdmin });
-            return password;
+            return true;
         }, ct);
 }

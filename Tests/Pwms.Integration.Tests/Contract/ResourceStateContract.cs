@@ -5,7 +5,7 @@ public sealed class ResourceStateContract(PostgresFixture postgres) : IClassFixt
     [Theory]
     [InlineData("inactive")]
     [InlineData("locked")]
-    [InlineData("expired temporary password")]
+    [InlineData("without a password")]
     [InlineData("unknown")]
     public async Task Login_does_not_disclose_why_credentials_are_rejected(string state)
     {
@@ -15,10 +15,9 @@ public sealed class ResourceStateContract(PostgresFixture postgres) : IClassFixt
         if (state != "unknown")
         {
             var actor = await api.SeedUser(user, "WAREHOUSE_STAFF",
-                active: state != "inactive", mustChange: state == "expired temporary password");
+                active: state != "inactive", activated: state != "without a password");
             var id = ("id", (object)actor);
             if (state == "locked") await api.Sql("UPDATE iam.users SET lockout_end=now()+interval '15 minutes' WHERE id=@id", id);
-            if (state == "expired temporary password") api.Clock.Advance(TimeSpan.FromHours(72) + TimeSpan.FromSeconds(1));
         }
         using var browser = env.Browser();
         using var response = await browser.Login(user);
@@ -54,18 +53,17 @@ public sealed class ResourceStateContract(PostgresFixture postgres) : IClassFixt
         var created = await ContractAssert.Success(response, 201);
         Assert.False(created.GetProperty("isActive").GetBoolean());
         var id = created.GetProperty("id").GetGuid();
-        body["userName"] = "activecontrol";
         body["employeeCode"] = "ACTIVE01";
         body["email"] = "activecontrol@example.test";
         body["isActive"] = true;
         using var control = await env.Send(admin, route, body: body);
         await ContractAssert.Success(control, 201);
-        await env.Identity.Mail.WaitFor("activecontrol@example.test", "Thông tin đăng nhập");
-        Assert.Equal(1, env.Identity.Mail.Count("Thông tin đăng nhập"));
+        await env.Identity.Mail.WaitFor("activecontrol@example.test", "đã được tạo");
+        Assert.Equal(1, env.Identity.Mail.Count("đã được tạo"));
         using var activated = await env.Send(admin, ContractRoutes.Find("POST", "/users/{id}/activate"), $"/users/{id}/activate");
         Assert.True((await ContractAssert.Success(activated, 200)).GetProperty("isActive").GetBoolean());
-        await env.Identity.Mail.WaitFor("created@example.test", "Thông tin đăng nhập");
-        Assert.Equal(2, env.Identity.Mail.Count("Thông tin đăng nhập"));
+        await env.Identity.Mail.WaitFor("created@example.test", "đã được tạo");
+        Assert.Equal(2, env.Identity.Mail.Count("đã được tạo"));
     }
 
     [Fact]

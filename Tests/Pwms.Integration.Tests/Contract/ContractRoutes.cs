@@ -1,11 +1,10 @@
 namespace Pwms.Integration.Tests.Contract;
 
 internal enum AccessLevel { Public, Cookie, SignedIn, Users, Roles, ReadRoles, Config, Audit }
-internal enum SetupAccess { Ready, Email, Password, Both }
 internal enum BodyKind { None, Json, File }
 
 internal sealed record ContractRoute(string Method, string Path, AccessLevel Access, int Status,
-    BodyKind Body = BodyKind.None, SetupAccess Setup = SetupAccess.Ready)
+    BodyKind Body = BodyKind.None, bool Unverified = false)
 {
     public string Key => $"{Method} /api/v1{Path}";
     public bool Writes => Method != "GET";
@@ -27,19 +26,19 @@ internal static class ContractRoutes
 
     public static readonly ContractRoute[] All =
     [
-        new("GET", "/auth/antiforgery", Public, 200, Setup: SetupAccess.Both),
-        new("POST", "/auth/login", Public, 200, Json, SetupAccess.Both),
-        new("POST", "/auth/refresh", Cookie, 200, Setup: SetupAccess.Both),
-        new("POST", "/auth/logout", Cookie, 204, Setup: SetupAccess.Both),
-        new("POST", "/auth/forgot-password", Public, 204, Json, SetupAccess.Both),
-        new("POST", "/auth/forgot-password/verify-otp", Public, 200, Json, SetupAccess.Both),
-        new("POST", "/auth/reset-password", Public, 204, Json, SetupAccess.Both),
-        new("POST", "/auth/email-verification/send", SignedIn, 204, Setup: SetupAccess.Email),
-        new("POST", "/auth/email-verification/confirm", SignedIn, 204, Json, SetupAccess.Email),
-        new("GET", "/profile", SignedIn, 200, Setup: SetupAccess.Both),
+        new("GET", "/auth/antiforgery", Public, 200, Unverified: true),
+        new("POST", "/auth/login", Public, 200, Json, true),
+        new("POST", "/auth/refresh", Cookie, 200, Unverified: true),
+        new("POST", "/auth/logout", Cookie, 204, Unverified: true),
+        new("POST", "/auth/forgot-password", Public, 204, Json, true),
+        new("POST", "/auth/forgot-password/verify-otp", Public, 200, Json, true),
+        new("POST", "/auth/reset-password", Public, 204, Json, true),
+        new("POST", "/auth/email-verification/send", SignedIn, 204, Unverified: true),
+        new("POST", "/auth/email-verification/confirm", SignedIn, 204, Json, true),
+        new("GET", "/profile", SignedIn, 200, Unverified: true),
         new("PUT", "/profile", SignedIn, 200, Json),
-        new("PUT", "/profile/password", SignedIn, 204, Json, SetupAccess.Password),
-        new("GET", "/profile/avatar", SignedIn, 200, Setup: SetupAccess.Both),
+        new("PUT", "/profile/password", SignedIn, 204, Json),
+        new("GET", "/profile/avatar", SignedIn, 200, Unverified: true),
         new("PUT", "/profile/avatar", SignedIn, 204, File),
         new("DELETE", "/profile/avatar", SignedIn, 204),
         new("GET", "/profile/sessions", SignedIn, 200),
@@ -52,7 +51,6 @@ internal static class ContractRoutes
         new("POST", "/users/{id}/deactivate", Users, 200, Json),
         new("POST", "/users/{id}/activate", Users, 200, Json),
         new("POST", "/users/{id}/unlock", Users, 200, Json),
-        new("POST", "/users/{id}/reset-password", Users, 200, Json),
         new("POST", "/users/{id}/revoke-sessions", Users, 204, Json),
         new("POST", "/users/{id}/resend-invitation", Users, 204, Json),
         new("GET", "/users/{id}/avatar", SignedIn, 200),

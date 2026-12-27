@@ -39,7 +39,6 @@ using Authentication.Application.Features.AssignUserRoles;
 using Authentication.Application.Features.DeactivateUser;
 using Authentication.Application.Features.ActivateUser;
 using Authentication.Application.Features.UnlockUser;
-using Authentication.Application.Features.AdminResetPassword;
 using Authentication.Application.Features.RevokeUserSessions;
 using Authentication.Application.Features.ResendInvitation;
 using Authentication.Application.Features.ListRoles;
@@ -127,7 +126,6 @@ public static class AuthenticationModule
         services.AddScoped<IDeactivateUser, DeactivateUserHandler>();
         services.AddScoped<IActivateUser, ActivateUserHandler>();
         services.AddScoped<IUnlockUser, UnlockUserHandler>();
-        services.AddScoped<IAdminResetPassword, AdminResetPasswordHandler>();
         services.AddScoped<IRevokeUserSessions, RevokeUserSessionsHandler>();
         services.AddScoped<IResendInvitation, ResendInvitationHandler>();
         services.AddScoped<IRoleDirectory, RoleDirectory>();

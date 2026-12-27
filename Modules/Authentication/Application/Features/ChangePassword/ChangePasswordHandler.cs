@@ -15,7 +15,7 @@ internal sealed class ChangePasswordHandler(IIdentityAccounts accounts, IUnitOfW
             var user = await accounts.RequireActor(actor, now, token);
             var policy = await accounts.Policy(token);
             var current = await sessions.Find(actor.SessionId!.Value, user.Id, token) ?? throw Errors.Forbidden();
-            if (!current.IsEmailVerified(user))
+            if (!user.EmailConfirmed)
                 throw new AppException(403, IdentityCodes.EmailVerificationRequired, "Cần xác thực email");
             if (passwords.Verify(user, user.PasswordHash!, request.CurrentPassword) == PasswordVerificationResult.Failed)
             {
@@ -36,12 +36,11 @@ internal sealed class ChangePasswordHandler(IIdentityAccounts accounts, IUnitOfW
             }
 
             current.FailedPasswordChangeTimes = [];
-            var before = new { user.MustChangePassword };
             await passwords.Change(user, request.NewPassword, request.ConfirmPassword, policy, now, token);
             user.Touch(now);
             await sessions.Revoke(user.Id, now, "PASSWORD_CHANGED", token, actor.SessionId);
             await accounts.Save(token);
-            await audit.Write(actor, "PASSWORD_CHANGED", "USER", user.Id, token, before, new { user.MustChangePassword });
+            await audit.Write(actor, "PASSWORD_CHANGED", "USER", user.Id, token);
             return true;
         }, ct);
         if (!changed) throw new AppException(422, IdentityCodes.InvalidCurrentPassword, "Mật khẩu hiện tại không đúng",

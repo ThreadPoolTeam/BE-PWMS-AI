@@ -38,7 +38,7 @@ public sealed class IdentityReviewApiTests(PostgresFixture postgres) : IClassFix
     public async Task BUG_02_email_verification_hourly_limit_returns_retry_after()
     {
         await using var api = await postgres.IsolatedApi();
-        var user = await api.SeedUser("staff", "WAREHOUSE_STAFF", confirmed: false, mustChange: true);
+        var user = await api.SeedUser("staff", "WAREHOUSE_STAFF", confirmed: false);
         await api.Sql("""
             INSERT INTO iam.email_otps (id,user_id,purpose,protected_code,created_at,expires_at,failed_attempts,invalidated_at)
             SELECT uuidv7(),@user,'VERIFY_EMAIL','unused',now()-interval '20 minutes',
@@ -70,14 +70,13 @@ public sealed class IdentityReviewApiTests(PostgresFixture postgres) : IClassFix
             413, "PAYLOAD_TOO_LARGE");
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task NOTE_02_incomplete_accounts_can_use_the_public_reset_flow(bool confirmed)
+    [Fact]
+    public async Task NOTE_02_unverified_accounts_can_use_the_public_reset_flow_and_sign_in_again()
     {
         await using var api = await postgres.IsolatedApi();
-        await api.SeedUser("staff", "WAREHOUSE_STAFF", confirmed: confirmed, mustChange: true);
+        await api.SeedUser("staff", "WAREHOUSE_STAFF", confirmed: false);
         using var browser = api.Browser();
+        Assert.Equal(HttpStatusCode.OK, (await browser.Login("staff")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await browser.Login("staff")).StatusCode);
         const string email = "staff@example.test";
         Assert.Equal(HttpStatusCode.NoContent,

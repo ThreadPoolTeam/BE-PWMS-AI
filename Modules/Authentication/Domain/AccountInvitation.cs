@@ -8,7 +8,6 @@ internal sealed class AccountInvitation
 
     public Guid UserId { get; init; }
     public Guid? ImportId { get; init; }
-    public bool ReplacesEmail { get; set; }
     public Guid DeliveryId { get; set; }
     public string Status { get; set; } = Pending;
     public int Attempts { get; set; }

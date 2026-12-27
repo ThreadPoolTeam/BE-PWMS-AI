@@ -49,7 +49,7 @@ public sealed class IdentityReviewRiskTests(PostgresFixture postgres) : IClassFi
 
         using var browser = api.Browser();
         Assert.Equal(HttpStatusCode.OK, (await browser.Login("operator")).StatusCode);
-        await TestBrowser.Code(await browser.Write(HttpMethod.Post, $"/users/{staff}/reset-password",
+        await TestBrowser.Code(await browser.Write(HttpMethod.Post, $"/users/{staff}/revoke-sessions",
             new { version = 1, reason = "Xác minh tài khoản" }), 403, "FORBIDDEN");
     }
 

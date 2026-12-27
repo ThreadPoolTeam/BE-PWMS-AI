@@ -32,7 +32,7 @@ public sealed class IdentityRereviewTests(PostgresFixture postgres) : IClassFixt
     {
         await using var api = await postgres.IsolatedApi();
         await api.SeedUser("admin", "SYSTEM_ADMIN");
-        var id = await api.SeedUser("second", "SYSTEM_ADMIN", mustChange: true);
+        var id = await api.SeedUser("second", "SYSTEM_ADMIN", activated: false);
         using var admin = api.Browser();
         using var owner = api.Browser();
         Assert.Equal(HttpStatusCode.OK, (await admin.Login("admin")).StatusCode);
@@ -50,9 +50,9 @@ public sealed class IdentityRereviewTests(PostgresFixture postgres) : IClassFixt
         api.Clock.Advance(TimeSpan.FromMinutes(2));
         await WaitForState(api, "ACCOUNT_INVITATION", "SKIPPED", 2);
 
-        Assert.Equal(0, api.Mail.Count("Thông tin đăng nhập"));
-        Assert.Equal(false, await api.Sql("SELECT must_change_password FROM iam.users WHERE id=@id", ("id", id)));
-        Assert.Equal(HttpStatusCode.OK, (await owner.Login("second", NewPassword)).StatusCode);
+        Assert.Equal(0, api.Mail.Count("đã được tạo"));
+        Assert.Equal(true, await api.Sql("SELECT activated_at IS NOT NULL FROM iam.users WHERE id=@id", ("id", id)));
+        Assert.Equal(HttpStatusCode.OK, (await owner.Login("moved@example.test", NewPassword)).StatusCode);
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public sealed class IdentityRereviewTests(PostgresFixture postgres) : IClassFixt
         api.Mail.BeforeSend = (_, _) => throw new IOException("test SMTP disconnect");
         var created = await admin.Write(HttpMethod.Post, "/users", new
         {
-            userName = "invite", email = "invite@example.test", employeeCode = "0010", fullName = "Nhân viên",
+            email = "invite@example.test", employeeCode = "0010", fullName = "Nhân viên",
             department = "Kho", roleIds = new[] { await api.RoleId("WAREHOUSE_STAFF") }
         });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -81,9 +81,9 @@ public sealed class IdentityRereviewTests(PostgresFixture postgres) : IClassFixt
                 new { version, reason = "Kiểm tra" })).StatusCode);
         }
 
-        var body = await api.Mail.WaitFor("invite@example.test", "Thông tin đăng nhập");
-        var password = Regex.Match(body, @"Mật khẩu tạm: ([A-Za-z0-9]+)").Groups[1].Value;
-        Assert.Equal(HttpStatusCode.OK, (await guest.Login("invite", password)).StatusCode);
+        var body = await api.Mail.WaitFor("invite@example.test", "đã được tạo");
+        Assert.Equal(HttpStatusCode.NoContent, (await guest.Activate(body, NewPassword)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await guest.Login("invite", NewPassword)).StatusCode);
     }
 
     [Fact]

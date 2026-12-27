@@ -10,7 +10,7 @@ internal sealed class CreateUserHandler(IIdentityAccounts accounts, IUserDirecto
         {
             var grants = await guard.Enter(actor, Access.UserManage, token);
             await guard.CheckRoles(request.RoleIds, grants, token);
-            var user = directory.New(request.UserName, request.Email, request.EmployeeCode, request.FullName,
+            var user = directory.New(request.Email, request.EmployeeCode, request.FullName,
                 request.Department, request.PhoneNumber, request.IsActive, clock.GetUtcNow());
             await directory.CheckDuplicateIdentifiers(user, token);
             memberships.Add(user.Id, request.RoleIds);

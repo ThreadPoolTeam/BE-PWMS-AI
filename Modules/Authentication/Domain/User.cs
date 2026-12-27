@@ -11,16 +11,14 @@ public sealed class User : IdentityUser<Guid>
     public string? AvatarKey { get; set; }
     public bool IsActive { get; set; } = true;
     public string? DeactivationReason { get; set; }
-    public bool MustChangePassword { get; set; } = true;
     public DateTimeOffset? ActivatedAt { get; set; }
-    public DateTimeOffset? TemporaryPasswordExpiresAt { get; set; }
     public int Version { get; set; } = 1;
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset[] FailedLoginTimes { get; set; } = [];
 
-    public bool InvitationExpired(DateTimeOffset now) =>
-        ActivatedAt is null && MustChangePassword && (string.IsNullOrEmpty(PasswordHash) || TemporaryPasswordExpiresAt <= now);
+    /// <summary>The owner has set a password, so the account can sign in and recover its password.</summary>
+    public bool IsActivated => ActivatedAt is not null;
 
     public bool IsLocked(DateTimeOffset now) => LockoutEnd > now;
 

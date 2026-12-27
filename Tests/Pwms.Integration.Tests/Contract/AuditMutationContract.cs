@@ -47,7 +47,7 @@ public sealed class AuditMutationContract(PostgresFixture postgres) : IClassFixt
         Assert.NotNull(audit);
         foreach (var name in new[] { "imported0", "imported1" })
         {
-            var user = (Guid)(await env.Identity.Sql("SELECT id FROM iam.users WHERE user_name=@name", ("name", name)))!;
+            var user = (Guid)(await env.Identity.Sql("SELECT id FROM iam.users WHERE email=@email", ("email", name + "@example.test")))!;
             Assert.True(audit.Contains(name, StringComparison.OrdinalIgnoreCase) ||
                 audit.Contains(user.ToString(), StringComparison.OrdinalIgnoreCase),
                 $"Audit records must identify {name} or its user ID.");

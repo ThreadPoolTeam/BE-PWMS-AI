@@ -36,11 +36,7 @@ internal sealed class UpdateUserHandler(UserAccountChanges changes, IIdentityAcc
             await passwords.InvalidateResetTokens(user.Id, now, token);
             await codes.Invalidate(user.Id, now, token);
             await sessions.Revoke(user.Id, now, "EMAIL_CHANGED", token);
-            if (user.MustChangePassword)
-            {
-                await invitations.InvalidateTemporaryPassword(user, now, token);
-                if (user.IsActive) await invitations.Enqueue(user, null, actor, token, replacesEmail: true);
-            }
+            if (user is { IsActive: true, IsActivated: false }) await invitations.Enqueue(user, null, actor, token);
             return contactChanges;
         }, ct);
 

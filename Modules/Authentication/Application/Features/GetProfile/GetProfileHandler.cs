@@ -6,6 +6,6 @@ internal sealed class GetProfileHandler(IUserDirectory directory, IIdentityAccou
     {
         var id = actor.UserId!.Value;
         var view = await directory.Get(id, ct);
-        return view with { Permissions = await accounts.UserPermissions(id, ct), EmailConfirmed = actor.EmailVerified };
+        return view with { Permissions = await accounts.UserPermissions(id, ct) };
     }
 }

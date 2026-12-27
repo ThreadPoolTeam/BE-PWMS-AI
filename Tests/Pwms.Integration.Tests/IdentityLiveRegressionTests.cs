@@ -37,7 +37,6 @@ public sealed class IdentityLiveRegressionTests(PostgresFixture postgres) : ICla
     {
         await using var api = await postgres.IsolatedApi();
         await api.SeedUser("admin", "SYSTEM_ADMIN");
-        await api.SeedUser("first", "WAREHOUSE_STAFF");
         await api.SeedUser("second", "WAREHOUSE_STAFF");
         await api.SeedUser("third", "WAREHOUSE_STAFF");
         using var browser = api.Browser();
@@ -45,43 +44,20 @@ public sealed class IdentityLiveRegressionTests(PostgresFixture postgres) : ICla
         var role = await api.RoleId("WAREHOUSE_STAFF");
         var response = await browser.Write(HttpMethod.Post, "/users", new
         {
-            userName = " FIRST ", email = " SECOND@EXAMPLE.TEST ", employeeCode = " THIRD ",
+            email = " SECOND@EXAMPLE.TEST ", employeeCode = " THIRD ",
             fullName = "Nhân viên", department = "Kho", roleIds = new[] { role }
         });
         await TestBrowser.Code(response, 409, "DUPLICATE_VALUE");
         var errors = (await TestBrowser.Json(response)).GetProperty("errors").EnumerateObject();
-        Assert.Equal(new[] { "email", "employeeCode", "userName" }, errors.Select(e => e.Name).Order(StringComparer.Ordinal));
-        Assert.Equal(4L, await api.Sql("SELECT count(*) FROM iam.users"));
-    }
-
-    [Fact]
-    public async Task Administrator_reset_issues_a_sixteen_character_temporary_password()
-    {
-        await using var api = await postgres.IsolatedApi();
-        await api.SeedUser("admin", "SYSTEM_ADMIN");
-        var staff = await api.SeedUser("staff", "WAREHOUSE_STAFF");
-        await api.Sql("""
-            INSERT INTO iam.settings (key,version,value_json,reason,changed_at)
-            SELECT key,2,jsonb_set(value_json,'{passwordMinLength}','20'),'test',now()
-            FROM iam.settings WHERE key='security' AND version=1
-            """);
-        using var admin = api.Browser();
-        Assert.Equal(HttpStatusCode.OK, (await admin.Login("admin")).StatusCode);
-        var response = await admin.Write(HttpMethod.Post, $"/users/{staff}/reset-password", new { version = 1, reason = "Xác minh danh tính" });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.True(response.Headers.CacheControl?.NoStore);
-        var dto = await TestBrowser.Json(response);
-        var password = dto.GetProperty("temporaryPassword").GetString()!;
-        AssertTemporaryPassword(password);
-        using var browser = api.Browser();
-        Assert.Equal(HttpStatusCode.OK, (await browser.Login("staff", password)).StatusCode);
+        Assert.Equal(new[] { "email", "employeeCode" }, errors.Select(e => e.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(3L, await api.Sql("SELECT count(*) FROM iam.users"));
     }
 
     [Fact]
     public async Task Email_verification_resend_returns_429_and_retry_after_during_cooldown()
     {
         await using var api = await postgres.IsolatedApi();
-        await api.SeedUser("person", "WAREHOUSE_STAFF", confirmed: false, mustChange: true);
+        await api.SeedUser("person", "WAREHOUSE_STAFF", confirmed: false);
         using var browser = api.Browser();
         Assert.Equal(HttpStatusCode.OK, (await browser.Login("person")).StatusCode);
         const string email = "person@example.test";
@@ -109,14 +85,5 @@ public sealed class IdentityLiveRegressionTests(PostgresFixture postgres) : ICla
         Assert.Equal("Mật khẩu xác nhận không khớp", errors.GetProperty("confirmPassword")[0].GetString());
         var body = await response.Content.ReadAsStringAsync();
         foreach (var secret in secrets) Assert.DoesNotContain(secret, body);
-    }
-
-    internal static void AssertTemporaryPassword(string password)
-    {
-        Assert.Equal(16, password.Length);
-        var hasRequiredClasses = password.Any(char.IsAsciiLetterUpper) && password.Any(char.IsAsciiLetterLower) &&
-            password.Any(char.IsAsciiDigit);
-        Assert.True(hasRequiredClasses);
-        Assert.True(password.All(c => char.IsAsciiLetterOrDigit(c) && !"0O1lI".Contains(c)));
     }
 }

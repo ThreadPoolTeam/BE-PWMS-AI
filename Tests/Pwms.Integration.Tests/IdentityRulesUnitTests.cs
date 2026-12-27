@@ -17,8 +17,9 @@ public sealed class IdentityRulesUnitTests
     [InlineData("1234567890", "work", false)]
     [InlineData("My-Work2947", "work", false)]
     [InlineData("  Pass1234  ", "work", true)]
-    public void Password_policy_checks_only_required_composition(string password, string name, bool expected) =>
-        Assert.Equal(expected, Policy.AcceptsPassword(password, name));
+    [InlineData("anh1234567", "anh", true)]
+    public void Password_policy_checks_composition_and_the_mailbox_name(string password, string mailbox, bool expected) =>
+        Assert.Equal(expected, Policy.AcceptsPassword(password, mailbox + "@example.test"));
 
     [Fact]
     public void Lockout_counts_only_the_rolling_window()

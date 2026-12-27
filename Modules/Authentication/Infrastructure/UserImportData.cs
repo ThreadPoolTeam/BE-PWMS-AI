@@ -15,10 +15,9 @@ internal sealed class UserImportData(IdentityDbContext db) : IUserImportData
                  where entry.RoleId == r.Id
                  select permission.Code).ToArray())).ToArrayAsync(ct);
 
-    public Task<ExistingIdentity[]> FindExisting(string[] codes, string[] names, string[] emails, CancellationToken ct) =>
-        db.Users.AsNoTracking().Where(u => codes.Contains(u.NormalizedEmployeeCode) ||
-                names.Contains(u.NormalizedUserName!) || emails.Contains(u.NormalizedEmail!))
-            .Select(u => new ExistingIdentity(u.NormalizedEmployeeCode, u.NormalizedUserName!, u.NormalizedEmail!)).ToArrayAsync(ct);
+    public Task<ExistingIdentity[]> FindExisting(string[] codes, string[] emails, CancellationToken ct) =>
+        db.Users.AsNoTracking().Where(u => codes.Contains(u.NormalizedEmployeeCode) || emails.Contains(u.NormalizedEmail!))
+            .Select(u => new ExistingIdentity(u.NormalizedEmployeeCode, u.NormalizedEmail!)).ToArrayAsync(ct);
 
     public Task<UserImport?> Find(Guid id, CancellationToken ct) =>
         db.Imports.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, ct);

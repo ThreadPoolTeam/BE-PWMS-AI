@@ -20,7 +20,7 @@ internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit,
             if (sheet.Issues.Count > 0) throw new ImportRowsException(sheet.Issues);
 
             var preview = accounts.Select(x => new ImportPreview(x.Row.Candidate.EmployeeCode, x.Row.Candidate.FullName,
-                x.Row.Candidate.UserName, x.Row.Candidate.Email)).ToArray();
+                x.Row.Candidate.Email)).ToArray();
             if (dryRun) return new UserImportResponse(null, preview.Length, preview);
 
             var batch = new UserImport(Guid.CreateVersion7(), actor.UserId!.Value, preview.Length, clock.GetUtcNow());
@@ -29,7 +29,7 @@ internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit,
             foreach (var entry in accounts)
             {
                 var row = entry.Row.Candidate;
-                var user = directory.New(row.UserName, row.Email, row.EmployeeCode, row.FullName, row.Department,
+                var user = directory.New(row.Email, row.EmployeeCode, row.FullName, row.Department,
                     row.PhoneNumber, true, batch.CreatedAt);
                 memberships.Add(user.Id, entry.Roles);
                 users.Add(user);
@@ -62,17 +62,15 @@ internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit,
             errors.Add(new ImportIssue(row.Number, "roles", IdentityCodes.InvalidRole, "Cần chọn ít nhất một vai trò"));
 
         return new NormalizedRow(row, identity.NormalizeName(row.Candidate.EmployeeCode),
-            identity.NormalizeName(row.Candidate.UserName), identity.NormalizeEmail(row.Candidate.Email), [.. assigned]);
+            identity.NormalizeEmail(row.Candidate.Email), [.. assigned]);
     }
 
     private async Task CheckDuplicates(NormalizedRow[] rows, List<ImportIssue> errors, CancellationToken ct)
     {
         var codes = rows.Select(x => x.EmployeeCode).ToArray();
-        var names = rows.Select(x => x.UserName).ToArray();
         var emails = rows.Select(x => x.Email).ToArray();
-        var existing = await data.FindExisting(codes, names, emails, ct);
+        var existing = await data.FindExisting(codes, emails, ct);
         MarkDuplicates(rows, errors, "employeeCode", x => x.EmployeeCode, existing.Select(u => u.EmployeeCode));
-        MarkDuplicates(rows, errors, "userName", x => x.UserName, existing.Select(u => u.UserName));
         MarkDuplicates(rows, errors, "email", x => x.Email, existing.Select(u => u.Email));
     }
 
@@ -85,5 +83,5 @@ internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit,
                 "Giá trị đã tồn tại trong hệ thống hoặc trùng trong tệp")));
     }
 
-    private sealed record NormalizedRow(SheetRow Row, string EmployeeCode, string UserName, string Email, Guid[] Roles);
+    private sealed record NormalizedRow(SheetRow Row, string EmployeeCode, string Email, Guid[] Roles);
 }

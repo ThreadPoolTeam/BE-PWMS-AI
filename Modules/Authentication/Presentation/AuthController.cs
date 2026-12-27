@@ -30,14 +30,14 @@ public sealed class AuthController : IdentityController
     }
 
     [HttpPost("login")]
-    [AllowAnonymous, EnableRateLimiting(AuthenticationModule.LoginLimit)]
+    [AllowAnonymous, AllowAccountSetup, EnableRateLimiting(AuthenticationModule.LoginLimit)]
     [ProducesResponseType<LoginResponse>(200)]
     public async Task<LoginResponse> Login(LoginRequest request, [FromServices] ILogin handler, CancellationToken ct)
     {
         var grant = await handler.Execute(request, Actor, ct);
         NoStore();
         await SessionCookies.Write(HttpContext, grant);
-        return new LoginResponse(grant.MustChangePassword, grant.EmailConfirmed, grant.AccessExpiresAt);
+        return new LoginResponse(grant.EmailConfirmed, grant.AccessExpiresAt);
     }
 
     [HttpPost("refresh")]
@@ -48,7 +48,7 @@ public sealed class AuthController : IdentityController
         var grant = await handler.Execute(Request.Cookies[SessionCookies.RefreshName], Actor, ct);
         NoStore();
         await SessionCookies.Write(HttpContext, grant);
-        return new RefreshResponse(grant.MustChangePassword, grant.EmailConfirmed, grant.AccessExpiresAt);
+        return new RefreshResponse(grant.EmailConfirmed, grant.AccessExpiresAt);
     }
 
     [HttpPost("logout")]
@@ -95,7 +95,7 @@ public sealed class AuthController : IdentityController
     }
 
     [HttpPost("email-verification/send")]
-    [Authorize(Policy = Access.SignedIn), AllowAccountSetup(PasswordChange = false), EnableRateLimiting(AuthenticationModule.OtpLimit)]
+    [Authorize(Policy = Access.SignedIn), AllowAccountSetup, EnableRateLimiting(AuthenticationModule.OtpLimit)]
     [ProducesResponseType(204)]
     public async Task<IActionResult> SendVerification([FromServices] ISendEmailVerification handler, CancellationToken ct)
     {
@@ -105,7 +105,7 @@ public sealed class AuthController : IdentityController
 
     [HttpPost("email-verification/confirm")]
     [ValidationErrorCode(IdentityCodes.OtpInvalid, "Mã xác thực không đúng hoặc đã hết hạn")]
-    [Authorize(Policy = Access.SignedIn), AllowAccountSetup(PasswordChange = false), EnableRateLimiting(AuthenticationModule.OtpLimit)]
+    [Authorize(Policy = Access.SignedIn), AllowAccountSetup, EnableRateLimiting(AuthenticationModule.OtpLimit)]
     [ProducesResponseType(204)]
     public async Task<IActionResult> ConfirmVerification(ConfirmEmailVerificationRequest request,
         [FromServices] IConfirmEmailVerification handler, CancellationToken ct)

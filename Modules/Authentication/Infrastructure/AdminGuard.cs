@@ -12,7 +12,7 @@ internal sealed class AdminGuard(IdentityDbContext db, IdentityQueries queries, 
         await queries.LockAdministration(ct);
         var user = await queries.RequireActor(actor, clock.GetUtcNow(), ct);
         var grants = (await queries.UserPermissions(user.Id, ct)).ToHashSet(StringComparer.Ordinal);
-        if (!user.EmailConfirmed || user.MustChangePassword || !grants.Contains(requiredPermission))
+        if (!user.EmailConfirmed || !grants.Contains(requiredPermission))
             throw Errors.Forbidden();
         return grants;
     }

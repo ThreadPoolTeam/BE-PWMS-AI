@@ -1,6 +1,6 @@
 namespace Authentication.Application.Features.RefreshSession;
 
-public sealed record RefreshResponse(bool MustChangePassword, bool EmailConfirmed, DateTimeOffset AccessExpiresAt);
+public sealed record RefreshResponse(bool EmailConfirmed, DateTimeOffset AccessExpiresAt);
 
 public interface IRefreshSession
 {

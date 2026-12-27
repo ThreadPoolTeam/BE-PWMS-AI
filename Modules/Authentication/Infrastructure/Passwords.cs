@@ -21,7 +21,7 @@ internal sealed class Passwords(IdentityDbContext db, IPasswordHasher<User> hash
         DateTimeOffset now, CancellationToken ct)
     {
         var candidate = newPassword ?? string.Empty;
-        CheckPolicy(candidate, confirmPassword, user.UserName!, policy);
+        CheckPolicy(candidate, confirmPassword, user.Email!, policy);
 
         var history = await db.PasswordHistory.AsNoTracking().Where(h => h.UserId == user.Id)
             .OrderByDescending(h => h.CreatedAt).ThenByDescending(h => h.Id)
@@ -31,30 +31,20 @@ internal sealed class Passwords(IdentityDbContext db, IPasswordHasher<User> hash
             throw new AppException(422, IdentityCodes.PasswordReused, "Mật khẩu đã được sử dụng gần đây",
                 new Dictionary<string, string[]> { ["newPassword"] = ["Mật khẩu đã được sử dụng gần đây"] });
 
-        Replace(user, candidate, now, temporary: false);
+        Replace(user, candidate, now);
         await InvalidateResetTokens(user.Id, now, ct);
         await codes.Invalidate(user.Id, now, ct);
-    }
-
-    public string IssueTemporary(User user, DateTimeOffset now)
-    {
-        string password;
-        do password = Secrets.TemporaryPassword();
-        while (password.Contains(user.UserName!, StringComparison.OrdinalIgnoreCase));
-
-        Replace(user, password, now, temporary: true);
-        return password;
     }
 
     public Task InvalidateResetTokens(Guid userId, DateTimeOffset now, CancellationToken ct) =>
         db.ResetTokens.Where(t => t.UserId == userId && t.InvalidatedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.InvalidatedAt, now), ct);
 
-    private static void CheckPolicy(string candidate, string? confirmation, string userName, SecurityPolicy policy)
+    private static void CheckPolicy(string candidate, string? confirmation, string email, SecurityPolicy policy)
     {
         var errors = new Dictionary<string, string[]>();
-        if (!policy.AcceptsPassword(candidate, userName))
-            errors["newPassword"] = [$"Mật khẩu mới cần từ {policy.PasswordMinLength} đến {SecurityPolicy.PasswordMaxLength} ký tự, có chữ cái và chữ số, và không chứa tên đăng nhập."];
+        if (!policy.AcceptsPassword(candidate, email))
+            errors["newPassword"] = [$"Mật khẩu mới cần từ {policy.PasswordMinLength} đến {SecurityPolicy.PasswordMaxLength} ký tự, có chữ cái và chữ số, và không chứa phần trước @ của email."];
         if (string.IsNullOrEmpty(confirmation) || !string.Equals(candidate, confirmation, StringComparison.Ordinal))
             errors["confirmPassword"] = ["Mật khẩu xác nhận không khớp"];
         if (errors.Count > 0)
@@ -62,14 +52,12 @@ internal sealed class Passwords(IdentityDbContext db, IPasswordHasher<User> hash
                 "Dữ liệu mật khẩu chưa hợp lệ", errors);
     }
 
-    private void Replace(User user, string password, DateTimeOffset now, bool temporary)
+    private void Replace(User user, string password, DateTimeOffset now)
     {
         if (user.PasswordHash is { Length: > 0 } previous)
             db.PasswordHistory.Add(new PasswordHistory(Guid.CreateVersion7(), user.Id, previous, now));
 
         user.PasswordHash = hasher.HashPassword(user, password);
-        user.MustChangePassword = temporary;
-        user.TemporaryPasswordExpiresAt = temporary ? now.AddHours(72) : null;
         user.ClearLockout();
     }
 }

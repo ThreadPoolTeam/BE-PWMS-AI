@@ -60,7 +60,7 @@ Khi triển khai, dùng tài khoản tạo schema riêng. Tài khoản API chỉ
 dotnet run --project Pwms.Api -- create-admin
 ```
 
-Nhập tên đăng nhập, email, mã nhân viên, họ tên và bộ phận. Lệnh in mật khẩu tạm một lần và từ chối nếu đã có quản trị viên. Tài khoản này được xác thực email sẵn và phải đổi mật khẩu khi đăng nhập.
+Nhập email, mã nhân viên, họ tên, bộ phận và mật khẩu hai lần. Lệnh từ chối nếu đã có quản trị viên. Tài khoản này được xác thực email sẵn và đăng nhập được ngay.
 
 ### SMTP cho môi trường dev
 
@@ -104,10 +104,11 @@ SMTP dev và database của test phải dùng cấu hình riêng. SMTP có thể
 - Gọi API từ cùng origin HTTPS. Trong dev, proxy `/api` sang API HTTPS ở `https://localhost:7080` bằng `API_PROXY_TARGET` và dùng chứng chỉ dev tin cậy ở proxy. Nếu proxy kết thúc TLS rồi gọi API qua HTTP, proxy cần chuyển đúng `X-Forwarded-Proto` và địa chỉ đó phải nằm trong `Security:TrustedProxies`.
 - Giữ `credentials: 'same-origin'`. Gọi `resetCsrfToken()` sau đăng nhập và đăng xuất, trước khi gọi refresh sau lỗi `401`, và sau khi refresh thành công. Dùng cookie do trình duyệt quản lý.
 - Khi endpoint cần phiên trả `401`, lấy CSRF token mới và gọi `POST /auth/refresh` một lần dùng chung cho các yêu cầu đang chờ trong tab. Sau khi refresh thành công, lấy CSRF token mới rồi gửi lại yêu cầu ban đầu một lần. Khi gặp `409 REFRESH_ALREADY_ROTATED`, chờ tab khác cập nhật cookie rồi thử yêu cầu ban đầu. Nếu refresh trả `401`, chuyển về đăng nhập.
-- Sau đăng nhập, đọc `emailConfirmed` và `mustChangePassword` theo thứ tự. Trạng thái cần xác thực email dùng `POST /auth/email-verification/send` và `POST /auth/email-verification/confirm`. Sau đó gọi `PUT /profile/password` với `currentPassword`, `newPassword`, `confirmPassword`.
+- Đăng nhập bằng `email` và `password`. Nếu `emailConfirmed` là `false`, dùng `POST /auth/email-verification/send` và `POST /auth/email-verification/confirm` trước khi mở các màn khác.
+- Trang ở `Smtp:LoginUrl` đọc `#activation=<token>`, xóa phần này khỏi thanh địa chỉ rồi hiện màn đặt mật khẩu lần đầu. Gửi token làm `resetToken` cùng `newPassword`, `confirmPassword` tới `POST /auth/reset-password`, sau đó cho đăng nhập. Khi gặp `INVALID_RESET_TOKEN`, báo liên kết hết hạn và hướng dẫn nhờ quản trị viên gửi lại thư.
 - Quên mật khẩu có ba bước `POST /auth/forgot-password`, `POST /auth/forgot-password/verify-otp`, và `POST /auth/reset-password`. FE giữ `resetToken` trong bộ nhớ của luồng đặt lại cho đến khi gửi `resetToken`, `newPassword`, `confirmPassword`.
 - Khi lưu số điện thoại qua PUT /profile, gửi kèm version vừa đọc. Nếu nhận 409 VERSION_CONFLICT, tải lại hồ sơ trước khi lưu.
-- Tạo người dùng trả hồ sơ. Mật khẩu tạm được gửi qua thư thông tin đăng nhập. Mẫu thư nằm ở `Modules/Authentication/Infrastructure/MailTemplates`. Import nhận tệp mẫu `.xlsx` và mặc định chỉ xem trước. Tạo thật với `dryRun=false` và theo dõi qua `GET /users/imports/{id}`.
+- Tạo người dùng trả hồ sơ. Trường `isActivated` cho biết người dùng đã đặt mật khẩu lần đầu hay chưa. Mẫu thư nằm ở `Modules/Authentication/Infrastructure/MailTemplates`. Import nhận tệp mẫu `.xlsx` và mặc định chỉ xem trước. Tạo thật với `dryRun=false` và theo dõi qua `GET /users/imports/{id}`.
 
 ## Test
 

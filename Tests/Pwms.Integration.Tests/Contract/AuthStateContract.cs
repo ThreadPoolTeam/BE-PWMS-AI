@@ -7,7 +7,7 @@ public sealed class AuthStateContract(PostgresFixture postgres) : IClassFixture<
     {
         await using var env = await ContractEnvironment.Start(postgres);
         var api = env.Identity;
-        var user = await api.SeedUser("hourly", "WAREHOUSE_STAFF", confirmed: false, mustChange: true);
+        var user = await api.SeedUser("hourly", "WAREHOUSE_STAFF", confirmed: false);
         using var browser = await env.Login("hourly");
         const string subject = "Mã xác thực email";
         const string email = "hourly@example.test";
@@ -29,16 +29,13 @@ public sealed class AuthStateContract(PostgresFixture postgres) : IClassFixture<
     }
 
     [Theory]
-    [InlineData("/auth/forgot-password", false)]
-    [InlineData("/auth/forgot-password", true)]
-    [InlineData("/auth/forgot-password/verify-otp", false)]
-    [InlineData("/auth/forgot-password/verify-otp", true)]
-    [InlineData("/auth/reset-password", false)]
-    [InlineData("/auth/reset-password", true)]
-    public async Task Recovery_allows_an_account_setup_cookie(string path, bool confirmed)
+    [InlineData("/auth/forgot-password")]
+    [InlineData("/auth/forgot-password/verify-otp")]
+    [InlineData("/auth/reset-password")]
+    public async Task Recovery_allows_an_unverified_account_cookie(string path)
     {
         await using var env = await ContractEnvironment.Start(postgres);
-        using var browser = await env.LoginDuringAccountSetup("setup", confirmed);
+        using var browser = await env.LoginUnverified("setup");
         using var anon = env.Browser();
         const string email = "contractstaff@example.test";
         var route = ContractRoutes.Find("POST", path);
@@ -55,10 +52,10 @@ public sealed class AuthStateContract(PostgresFixture postgres) : IClassFixture<
     }
 
     [Fact]
-    public async Task Confirming_email_revokes_other_pending_sessions_and_requires_proof_on_relogin()
+    public async Task Confirming_email_revokes_other_pending_sessions()
     {
         await using var env = await ContractEnvironment.Start(postgres);
-        var id = await env.Identity.SeedUser("sessionproof", "WAREHOUSE_STAFF", confirmed: false, mustChange: true);
+        await env.Identity.SeedUser("sessionproof", "WAREHOUSE_STAFF", confirmed: false);
         using var owner = await env.Login("sessionproof");
         using var other = await env.Login("sessionproof");
         var otp = ContractAssert.ExtractOtp(await env.Identity.Mail.WaitFor("sessionproof@example.test", "Mã xác thực email"));
@@ -71,15 +68,7 @@ public sealed class AuthStateContract(PostgresFixture postgres) : IClassFixture<
         await ContractAssert.Problem(oldRotation, 401, "INVALID_REFRESH_TOKEN", [], oldRefresh);
         using var relogin = env.Browser();
         using var reopened = await relogin.Login("sessionproof");
-        if ((int)reopened.StatusCode == 401)
-            await ContractAssert.Problem(reopened, 401, "INVALID_CREDENTIALS", []);
-        else
-        {
-            await ContractAssert.Success(reopened, 200);
-            using var change = await env.Send(relogin, ContractRoutes.Find("PUT", "/profile/password"));
-            await ContractAssert.Problem(change, 403, "EMAIL_VERIFICATION_REQUIRED", []);
-        }
-        Assert.Equal(true, await env.Identity.Sql("SELECT must_change_password FROM iam.users WHERE id=@id", ("id", id)));
+        Assert.True((await ContractAssert.Success(reopened, 200)).GetProperty("emailConfirmed").GetBoolean());
         using var ownerChange = await env.Send(owner, ContractRoutes.Find("PUT", "/profile/password"));
         await ContractAssert.Success(ownerChange, 204);
     }

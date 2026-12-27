@@ -8,7 +8,7 @@ namespace Pwms.Integration.Tests;
 public sealed class IdentityMailTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     [Fact]
-    public async Task Invitation_email_verification_and_forgot_password_use_distinct_single_use_codes()
+    public async Task Account_link_sets_the_first_password_and_forgot_password_uses_a_single_use_code()
     {
         await using var api = await postgres.IsolatedApi();
         await api.SeedUser("admin", "SYSTEM_ADMIN");
@@ -20,28 +20,31 @@ public sealed class IdentityMailTests(PostgresFixture postgres) : IClassFixture<
         const string email = "staff@example.test";
         var created = await admin.Write(HttpMethod.Post, "/users", new
         {
-            userName = "staff", email, employeeCode = "0001", fullName = "Nhân viên kho",
+            email, employeeCode = "0001", fullName = "Nhân viên kho",
             department = "Kho", roleIds = new[] { role }
         });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.False((await TestBrowser.Json(created)).TryGetProperty("temporaryPassword", out _));
 
-        var invite = await api.Mail.WaitFor(email, "Thông tin đăng nhập");
-        var password = Regex.Match(invite, @"Mật khẩu tạm: ([\w-]+)").Groups[1].Value;
-        IdentityLiveRegressionTests.AssertTemporaryPassword(password);
-        Assert.Equal(HttpStatusCode.OK, (await staff.Login("staff", password)).StatusCode);
-        await TestBrowser.Code(await staff.Get("/profile/sessions"), 403, "EMAIL_VERIFICATION_REQUIRED");
-        var verifyEmail = Otp(await api.Mail.WaitFor(email, "Mã xác thực email"));
-        var wrongPurpose = await anonymous.Write(HttpMethod.Post, "/auth/forgot-password/verify-otp", new { email, otp = verifyEmail });
-        await TestBrowser.Code(wrongPurpose, 422, "OTP_INVALID_OR_EXPIRED");
-        Assert.Equal(HttpStatusCode.NoContent,
-            (await staff.Write(HttpMethod.Post, "/auth/email-verification/confirm", new { otp = verifyEmail })).StatusCode);
-        await TestBrowser.Code(await staff.Get("/profile/sessions"), 403, "PASSWORD_CHANGE_REQUIRED");
+        var invite = await api.Mail.WaitFor(email, "đã được tạo");
+        var activation = TestBrowser.ActivationToken(invite);
+        Assert.Equal(64, activation.Length);
+        await TestBrowser.Code(await staff.Login(email), 401, "INVALID_CREDENTIALS");
+        await IdentityLiveRegressionTests.AssertPasswordErrors(await staff.Write(HttpMethod.Post, "/auth/reset-password",
+            new { resetToken = activation, newPassword = "Ngan7", confirmPassword = "Khac7" }), 10, "Ngan7", "Khac7");
 
-        const string newPassword = "NewExamplePassword123";
-        Assert.Equal(HttpStatusCode.NoContent, (await staff.Write(HttpMethod.Put, "/profile/password",
-            new { currentPassword = password, newPassword, confirmPassword = newPassword })).StatusCode);
+        const string firstPassword = "NewExamplePassword123";
+        Assert.Equal(HttpStatusCode.NoContent, (await staff.Activate(invite, firstPassword)).StatusCode);
+        await TestBrowser.Code(await staff.Activate(invite, "AnotherPassword456"), 422, "INVALID_RESET_TOKEN");
+        var login = await staff.Login(" STAFF@example.test ", firstPassword);
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        Assert.True((await TestBrowser.Json(login)).GetProperty("emailConfirmed").GetBoolean());
         Assert.Equal(HttpStatusCode.OK, (await staff.Get("/profile/sessions")).StatusCode);
+        Assert.Equal(0, api.Mail.Count("Mã xác thực email"));
+        Assert.Equal(0L, await api.Sql("""
+            SELECT count(*) FROM infra.outbox WHERE payload::text LIKE '%' || @secret || '%'
+            """, ("secret", activation)));
+
         Assert.Equal(HttpStatusCode.NoContent, (await anonymous.Write(HttpMethod.Post, "/auth/forgot-password", new { email })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await anonymous.Write(HttpMethod.Post, "/auth/forgot-password",
             new { email = "unknown@example.test" })).StatusCode);
@@ -74,6 +77,38 @@ public sealed class IdentityMailTests(PostgresFixture postgres) : IClassFixture<
     }
 
     [Fact]
+    public async Task Account_without_a_password_expires_after_72_hours_and_cannot_use_forgot_password()
+    {
+        await using var api = await postgres.IsolatedApi();
+        await api.SeedUser("admin", "SYSTEM_ADMIN");
+        using var admin = api.Browser();
+        using var guest = api.Browser();
+        Assert.Equal(HttpStatusCode.OK, (await admin.Login("admin")).StatusCode);
+        const string email = "guest@example.test";
+        var created = await admin.Write(HttpMethod.Post, "/users", new
+        {
+            email, employeeCode = "0002", fullName = "Nhân viên", department = "Kho",
+            roleIds = new[] { await api.RoleId("WAREHOUSE_STAFF") }
+        });
+        var id = (await TestBrowser.Json(created)).GetProperty("id").GetGuid();
+        var first = await api.Mail.WaitFor(email, "đã được tạo");
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await guest.Write(HttpMethod.Post, "/auth/forgot-password", new { email })).StatusCode);
+        await WaitForReset(api, "SKIPPED");
+        Assert.Equal(0, api.Mail.Count("Mã đặt lại"));
+
+        api.Clock.Advance(TimeSpan.FromHours(72));
+        const string password = "NewExamplePassword123";
+        await TestBrowser.Code(await guest.Activate(first, password), 422, "INVALID_RESET_TOKEN");
+        Assert.Equal(HttpStatusCode.OK, (await admin.Login("admin")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.Write(HttpMethod.Post, $"/users/{id}/resend-invitation",
+            new { version = 1, reason = "Liên kết hết hạn" })).StatusCode);
+        var second = await api.Mail.WaitFor(email, "đã được tạo", 2);
+        Assert.Equal(HttpStatusCode.NoContent, (await guest.Activate(second, password)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await guest.Login(email, password)).StatusCode);
+    }
+
+    [Fact]
     public async Task Import_dry_run_checks_all_rows_and_real_import_sends_one_invitation_per_person()
     {
         await using var api = await postgres.IsolatedApi();
@@ -98,15 +133,15 @@ public sealed class IdentityMailTests(PostgresFixture postgres) : IClassFixture<
         var send = await admin.Request(HttpMethod.Post, "/users/import?dryRun=false", Workbook(bytes), csrf);
         Assert.Equal(HttpStatusCode.Created, send.StatusCode);
         var id = (await TestBrowser.Json(send)).GetProperty("id").GetGuid();
-        await api.Mail.WaitFor("first@example.test", "Thông tin đăng nhập");
-        await api.Mail.WaitFor("second@example.test", "Thông tin đăng nhập");
+        await api.Mail.WaitFor("first@example.test", "đã được tạo");
+        await api.Mail.WaitFor("second@example.test", "đã được tạo");
         var status = await admin.Get($"/users/imports/{id}");
         Assert.Equal(HttpStatusCode.OK, status.StatusCode);
         Assert.Equal(2, (await TestBrowser.Json(status)).GetProperty("total").GetInt32());
-        Assert.Equal(2, api.Mail.Count("Thông tin đăng nhập"));
+        Assert.Equal(2, api.Mail.Count("đã được tạo"));
         Assert.Equal(2L, await api.Sql("SELECT count(*) FROM audit.audit_events WHERE action='USER_IMPORTED' AND after_json ? 'roleIds'"));
-        Assert.Equal("0001", await api.Sql("SELECT employee_code FROM iam.users WHERE user_name='first'"));
-        Assert.Equal("0900010000", await api.Sql("SELECT phone_number FROM iam.users WHERE user_name='first'"));
+        Assert.Equal("0001", await api.Sql("SELECT employee_code FROM iam.users WHERE email='first@example.test'"));
+        Assert.Equal("0900010000", await api.Sql("SELECT phone_number FROM iam.users WHERE email='first@example.test'"));
         await TestBrowser.Code(await admin.Request(HttpMethod.Post, "/users/import?dryRun=false", Workbook(bytes), csrf),
             422, "IMPORT_ROWS_INVALID");
     }
@@ -146,8 +181,8 @@ public sealed class IdentityMailTests(PostgresFixture postgres) : IClassFixture<
         var sheet = book.Worksheet(1);
         string[][] rows =
         [
-            ["0001", "Người dùng 1", "first", "first@example.test", "0900010000", "Kho", "WAREHOUSE_STAFF;WAREHOUSE_STAFF"],
-            ["0002", "Người dùng 2", "second", "second@example.test", "0900020000", "Kho", "OPERATIONS_STAFF"]
+            ["0001", "Người dùng 1", "first@example.test", "0900010000", "Kho", "WAREHOUSE_STAFF;WAREHOUSE_STAFF"],
+            ["0002", "Người dùng 2", "second@example.test", "0900020000", "Kho", "OPERATIONS_STAFF"]
         ];
         for (var i = 0; i < rows.Length; i++)
             for (var col = 0; col < rows[i].Length; col++)
@@ -156,7 +191,7 @@ public sealed class IdentityMailTests(PostgresFixture postgres) : IClassFixture<
         if (bad)
         {
             sheet.Cell(2, 2).FormulaA1 = "1+1";
-            sheet.Cell(3, 7).Value = "NONEXISTENT";
+            sheet.Cell(3, 6).Value = "NONEXISTENT";
         }
         using var stream = new MemoryStream();
         book.SaveAs(stream);
@@ -165,6 +200,14 @@ public sealed class IdentityMailTests(PostgresFixture postgres) : IClassFixture<
         file.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         content.Add(file, "File", "users.xlsx");
         return content;
+    }
+
+    private static async Task WaitForReset(IdentityFixture api, string state)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        while ((long)(await api.Sql("SELECT count(*) FROM infra.outbox WHERE event_type='PASSWORD_RESET_REQUESTED' AND state=@state",
+                   ("state", state)))! == 0)
+            await Task.Delay(100, timeout.Token);
     }
 
     private static string Otp(string body) => Regex.Match(body, @"\b\d{6}\b").Value;

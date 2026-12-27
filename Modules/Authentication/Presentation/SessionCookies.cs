@@ -54,7 +54,6 @@ internal static class SessionCookies
         {
             claims.Add(new Claim(ClaimTypes.Name, current.Name));
             if (!current.EmailConfirmed) claims.Add(new Claim(Access.EmailVerificationClaim, "true"));
-            if (current.MustChangePassword) claims.Add(new Claim(Access.PasswordChangeClaim, "true"));
             claims.AddRange(current.Permissions.Select(p => new Claim(Access.PermissionClaim, p)));
         }
         return new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme));

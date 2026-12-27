@@ -9,7 +9,6 @@ public static class IdentityCodes
     public const string RefreshAlreadyRotated = "REFRESH_ALREADY_ROTATED";
     public const string PasswordPolicy = "PASSWORD_POLICY";
     public const string PasswordReused = "PASSWORD_REUSED";
-    public const string PasswordChangeRequired = "PASSWORD_CHANGE_REQUIRED";
     public const string EmailVerificationRequired = "EMAIL_VERIFICATION_REQUIRED";
     public const string InvalidCurrentPassword = "INVALID_CURRENT_PASSWORD";
     public const string InvalidRole = "INVALID_ROLE";

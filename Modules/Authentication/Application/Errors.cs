@@ -5,7 +5,7 @@ namespace Authentication.Application;
 internal static class Errors
 {
     public static AppException InvalidCredentials() =>
-        new(401, IdentityCodes.InvalidCredentials, "Tên đăng nhập hoặc mật khẩu không đúng");
+        new(401, IdentityCodes.InvalidCredentials, "Email hoặc mật khẩu không đúng");
 
     public static AppException InvalidRefresh() =>
         new(401, IdentityCodes.InvalidRefresh, "Phiên đăng nhập đã hết hiệu lực");

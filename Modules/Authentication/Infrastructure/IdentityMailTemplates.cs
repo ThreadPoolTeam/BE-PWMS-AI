@@ -10,21 +10,20 @@ internal static partial class IdentityMailTemplates
 
     private const string Folder = "Authentication.MailTemplates.";
     private static readonly string Layout = ReadText("Layout.html");
-    private static readonly string AccountCredentialsPage = Page("AccountCredentials.html");
+    private static readonly string AccountCreatedPage = Page("AccountCreated.html");
     private static readonly string VerifyEmailPage = Page("VerifyEmail.html");
     private static readonly string ResetPasswordPage = Page("ResetPassword.html");
 
     public static byte[] Logo { get; } = ReadBytes("pwms-mark.png");
 
-    public static string AccountCredentials(string subject, string fullName, string userName, string temporaryPassword, string loginUrl) =>
-        Fill(AccountCredentialsPage, new()
+    public static string AccountCreated(string subject, string fullName, string email, string link) =>
+        Fill(AccountCreatedPage, new()
         {
             ["subject"] = subject,
-            ["preheader"] = "Đăng nhập và xác thực email trong 72 giờ.",
+            ["preheader"] = "Đặt mật khẩu của riêng bạn trong 72 giờ.",
             ["fullName"] = fullName,
-            ["userName"] = userName,
-            ["temporaryPassword"] = temporaryPassword,
-            ["loginUrl"] = loginUrl
+            ["email"] = email,
+            ["link"] = link
         });
 
     public static string VerifyEmail(string subject, string fullName, string otp, int minutes) =>

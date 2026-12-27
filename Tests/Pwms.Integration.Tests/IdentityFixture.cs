@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Authentication.Domain;
 using Authentication.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
@@ -92,25 +93,25 @@ internal sealed class IdentityFixture(string connection) : IAsyncDisposable
         AllowAutoRedirect = false,
     }));
 
-    public async Task<Guid> SeedUser(string userName, string roleCode, string? password = null,
-        bool active = true, bool confirmed = true, bool mustChange = false)
+    public async Task<Guid> SeedUser(string name, string roleCode, string? password = null,
+        bool active = true, bool confirmed = true, bool activated = true)
     {
         var id = Guid.CreateVersion7();
         var user = new User
         {
-            Id = id, UserName = userName, EmployeeCode = userName, NormalizedEmployeeCode = userName.ToUpperInvariant(),
-            FullName = userName, Department = "Kho"
+            Id = id, EmployeeCode = name, NormalizedEmployeeCode = name.ToUpperInvariant(),
+            FullName = name, Department = "Kho"
         };
-        var hash = new PasswordHasher<User>().HashPassword(user, password ?? TestBrowser.Password);
+        var hash = activated ? new PasswordHasher<User>().HashPassword(user, password ?? TestBrowser.Password) : string.Empty;
         await Sql("""
-            INSERT INTO iam.users (id,user_name,normalized_user_name,email,normalized_email,email_confirmed,
-                employee_code,normalized_employee_code,full_name,department,password_hash,is_active,must_change_password,
-                activated_at,temporary_password_expires_at,version,created_at,updated_at)
-                VALUES (@id,@name,upper(@name),@email,upper(@email),@confirmed,@name,upper(@name),@name,
-                    'Kho',@hash,@active,@must,now(),CASE WHEN @must THEN now() + interval '72 hours' END,1,now(),now());
+            INSERT INTO iam.users (id,email,normalized_email,email_confirmed,
+                employee_code,normalized_employee_code,full_name,department,password_hash,is_active,
+                activated_at,version,created_at,updated_at)
+                VALUES (@id,@email,upper(@email),@confirmed,@name,upper(@name),@name,
+                    'Kho',@hash,@active,CASE WHEN @activated THEN now() END,1,now(),now());
             INSERT INTO iam.user_roles SELECT @id,id FROM iam.roles WHERE code=@role;
-            """, ("id", id), ("name", userName), ("email", userName + "@example.test"), ("confirmed", confirmed),
-            ("hash", hash), ("active", active), ("must", mustChange), ("role", roleCode));
+            """, ("id", id), ("name", name), ("email", name + "@example.test"), ("confirmed", confirmed),
+            ("hash", hash), ("active", active), ("activated", activated), ("role", roleCode));
         return id;
     }
 
@@ -198,7 +199,13 @@ internal sealed class TestBrowser(HttpClient client) : IDisposable
     }
 
     public Task<HttpResponseMessage> Login(string name, string password = Password) =>
-        Write(HttpMethod.Post, "/auth/login", new { userName = name, password });
+        Write(HttpMethod.Post, "/auth/login", new { email = name.Contains('@') ? name : name + "@example.test", password });
+
+    public Task<HttpResponseMessage> Activate(string mail, string password) => Write(HttpMethod.Post, "/auth/reset-password",
+        new { resetToken = ActivationToken(mail), newPassword = password, confirmPassword = password });
+
+    public static string ActivationToken(string mail) =>
+        Regex.Match(mail, "https://localhost/login#activation=([0-9a-f]{64})").Groups[1].Value;
 
     public async Task<HttpResponseMessage> Write(HttpMethod method, string path, object? body = null, string? csrf = null) =>
         await Request(method, path, body is null ? null : JsonContent.Create(body), csrf ?? await Csrf());

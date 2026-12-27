@@ -23,6 +23,7 @@ internal sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> opti
     {
         builder.HasDefaultSchema("iam");
         var users = builder.Entity<User>().ToTable("users");
+        users.Ignore(u => u.UserName).Ignore(u => u.NormalizedUserName);
         users.Ignore(u => u.SecurityStamp).Ignore(u => u.ConcurrencyStamp)
             .Ignore(u => u.PhoneNumberConfirmed).Ignore(u => u.TwoFactorEnabled).Ignore(u => u.LockoutEnabled);
         users.Property(u => u.Version).IsConcurrencyToken();

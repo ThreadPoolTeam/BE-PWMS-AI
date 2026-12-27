@@ -12,10 +12,10 @@ public sealed class IdentitySessionTests(PostgresFixture postgres) : IClassFixtu
         await api.SeedUser("person", "WAREHOUSE_STAFF");
         using var browser = api.Browser();
         await TestBrowser.Code(await browser.Request(HttpMethod.Post, "/auth/login",
-            JsonContent.Create(new { userName = "person", password = TestBrowser.Password })), 400, "ANTIFORGERY_FAILED");
+            JsonContent.Create(new { email = "person@example.test", password = TestBrowser.Password })), 400, "ANTIFORGERY_FAILED");
         var anonymous = await browser.Csrf();
         var login = await browser.Write(HttpMethod.Post, "/auth/login",
-            new { userName = "person", password = TestBrowser.Password }, anonymous);
+            new { email = "person@example.test", password = TestBrowser.Password }, anonymous);
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
 
         var cookies = login.Headers.GetValues("Set-Cookie").ToArray();
@@ -109,10 +109,10 @@ public sealed class IdentitySessionTests(PostgresFixture postgres) : IClassFixtu
             await TestBrowser.Code(await anonymous.Login("person", "Wrong-password12"), 401, "INVALID_CREDENTIALS");
         api.Clock.Advance(TimeSpan.FromMinutes(16));
         await TestBrowser.Code(await anonymous.Login("person", "Wrong-password12"), 401, "INVALID_CREDENTIALS");
-        Assert.Equal(1, await api.Sql("SELECT access_failed_count FROM iam.users WHERE user_name='person'"));
+        Assert.Equal(1, await api.Sql("SELECT access_failed_count FROM iam.users WHERE email='person@example.test'"));
         for (var attempt = 0; attempt < 4; attempt++)
             await TestBrowser.Code(await anonymous.Login("person", "Wrong-password12"), 401, "INVALID_CREDENTIALS");
-        Assert.NotNull(await api.Sql("SELECT lockout_end FROM iam.users WHERE user_name='person'"));
+        Assert.NotNull(await api.Sql("SELECT lockout_end FROM iam.users WHERE email='person@example.test'"));
         Assert.Equal(HttpStatusCode.OK, (await signedIn.Write(HttpMethod.Post, "/auth/refresh")).StatusCode);
 
         api.Clock.Advance(TimeSpan.FromMinutes(31));

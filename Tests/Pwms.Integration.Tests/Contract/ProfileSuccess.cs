@@ -33,7 +33,8 @@ internal static partial class SuccessCases
         {
             case ("GET", "/profile"):
                 User(view, env.UserId, 1);
-                Assert.Equal("contractstaff", view.GetProperty("userName").GetString());
+                Assert.Equal("contractstaff@example.test", view.GetProperty("email").GetString());
+                Assert.True(view.GetProperty("isActivated").GetBoolean());
                 break;
             case ("PUT", "/profile"):
                 User(view, env.UserId, 2);

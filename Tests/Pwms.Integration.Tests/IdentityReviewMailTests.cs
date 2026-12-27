@@ -9,7 +9,7 @@ namespace Pwms.Integration.Tests;
 public sealed class IdentityReviewMailTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     [Fact]
-    public async Task T04_inactive_invites_wait_and_email_update_invalidates_the_old_password()
+    public async Task T04_inactive_invites_wait_and_email_update_invalidates_the_old_link()
     {
         await using var api = await postgres.IsolatedApi();
         await api.SeedUser("admin", "SYSTEM_ADMIN");
@@ -19,7 +19,7 @@ public sealed class IdentityReviewMailTests(PostgresFixture postgres) : IClassFi
         var role = await api.RoleId("WAREHOUSE_STAFF");
         var fresh = await admin.Write(HttpMethod.Post, "/users", new
         {
-            userName = "invite", email = "old@example.test", employeeCode = "0010", fullName = "Nhân viên",
+            email = "old@example.test", employeeCode = "0010", fullName = "Nhân viên",
             department = "Kho", roleIds = new[] { role }, isActive = false
         });
         Assert.Equal(HttpStatusCode.Created, fresh.StatusCode);
@@ -29,7 +29,7 @@ public sealed class IdentityReviewMailTests(PostgresFixture postgres) : IClassFi
         var path = $"/users/{id}";
         Assert.Equal(HttpStatusCode.OK, (await admin.Write(HttpMethod.Post, path + "/activate",
             new { version = 1, reason = "Kiểm tra" })).StatusCode);
-        var old = Temporary(await api.Mail.WaitFor("old@example.test", "Thông tin đăng nhập"));
+        var old = await api.Mail.WaitFor("old@example.test", "đã được tạo");
         var user = await TestBrowser.Json(await admin.Get(path));
         Assert.Equal(HttpStatusCode.OK, (await admin.Write(HttpMethod.Post, path + "/deactivate",
             new { version = user.GetProperty("version").GetInt32(), reason = "Kiểm tra" })).StatusCode);
@@ -37,23 +37,23 @@ public sealed class IdentityReviewMailTests(PostgresFixture postgres) : IClassFi
         var edit = new { version = user.GetProperty("version").GetInt32(), email = "new@example.test", employeeCode = "0010",
             fullName = "Nhân viên", department = "Kho" };
         Assert.Equal(HttpStatusCode.OK, (await admin.Write(HttpMethod.Put, path, edit)).StatusCode);
-        Assert.Equal(true, await api.Sql("SELECT password_hash = '' FROM iam.users WHERE id=@id", ("id", id)));
         Assert.Equal(HttpStatusCode.OK, (await admin.Write(HttpMethod.Post, path + "/activate",
             new { version = edit.version + 1, reason = "Kiểm tra" })).StatusCode);
-        var renewed = Temporary(await api.Mail.WaitFor("new@example.test", "Thông tin đăng nhập"));
-        await TestBrowser.Code(await guest.Login("invite", old), 401, "INVALID_CREDENTIALS");
-        Assert.Equal(HttpStatusCode.OK, (await guest.Login("invite", renewed)).StatusCode);
+        var renewed = await api.Mail.WaitFor("new@example.test", "đã được tạo");
+        const string password = "NewExamplePassword123";
+        await TestBrowser.Code(await guest.Activate(old, password), 422, "INVALID_RESET_TOKEN");
+        Assert.Equal(HttpStatusCode.NoContent, (await guest.Activate(renewed, password)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await guest.Login("new@example.test", password)).StatusCode);
     }
 
     [Fact]
-    public async Task T05_stale_invitation_lease_cannot_change_the_password()
+    public async Task T05_stale_invitation_lease_cannot_issue_a_link()
     {
         await using var api = await postgres.IsolatedApi();
-        var owner = await api.SeedUser("staff", "WAREHOUSE_STAFF");
+        var owner = await api.SeedUser("staff", "WAREHOUSE_STAFF", activated: false);
         var jobId = Guid.NewGuid();
         var payload = $$"""{"userId":"{{owner}}","traceId":"lease-test"}""";
         await api.Sql("""
-            UPDATE iam.users SET activated_at=null,password_hash='',must_change_password=true WHERE id=@owner;
             INSERT INTO iam.account_invitations (user_id,delivery_id,status,attempts,queued_at)
                 VALUES (@owner,@job,'PENDING',0,now());
             INSERT INTO infra.outbox (event_id,destination,event_type,state,payload,attempts,next_attempt_at,lease_until,created_at)
@@ -68,7 +68,7 @@ public sealed class IdentityReviewMailTests(PostgresFixture postgres) : IClassFi
             Payload = payload, Attempts = 1, State = OutboxState.Leased
         };
         Assert.Null(await delivery.Prepare(stale, CancellationToken.None));
-        Assert.Equal(true, await api.Sql("SELECT password_hash = '' FROM iam.users WHERE id=@id", ("id", owner)));
+        Assert.Equal(0L, await api.Sql("SELECT count(*) FROM iam.password_reset_tokens"));
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public sealed class IdentityReviewMailTests(PostgresFixture postgres) : IClassFi
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         api.Mail.BeforeSend = async (message, ct) =>
         {
-            if (!message.Subject.Contains("Thông tin đăng nhập", StringComparison.Ordinal)) return;
+            if (!message.Subject.Contains("đã được tạo", StringComparison.Ordinal)) return;
             started.TrySetResult();
             await release.Task.WaitAsync(ct);
         };
@@ -121,7 +121,7 @@ public sealed class IdentityReviewMailTests(PostgresFixture postgres) : IClassFi
         {
             Assert.Equal(HttpStatusCode.Created, (await admin.Write(HttpMethod.Post, "/users", new
             {
-                userName = "waiting", email = "waiting@example.test", employeeCode = "NV010", fullName = "Nhân viên",
+                email = "waiting@example.test", employeeCode = "NV010", fullName = "Nhân viên",
                 department = "Kho", roleIds = new[] { role }
             })).StatusCode);
             await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -147,14 +147,40 @@ public sealed class IdentityReviewMailTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(true, await api.Sql("SELECT invalidated_at IS NOT NULL FROM iam.email_otps WHERE user_id=@id", ("id", owner)));
     }
 
-    private static string Temporary(string body) => Regex.Match(body, @"Mật khẩu tạm: ([A-Za-z0-9]+)").Groups[1].Value;
+    [Fact]
+    public async Task A_retried_account_mail_replaces_the_link_of_the_failed_attempt()
+    {
+        await using var api = await postgres.IsolatedApi();
+        await api.SeedUser("admin", "SYSTEM_ADMIN");
+        using var admin = api.Browser();
+        using var guest = api.Browser();
+        string? lost = null;
+        api.Mail.BeforeSend = (message, _) =>
+        {
+            if (Interlocked.CompareExchange(ref lost, message.Body, null) is null) throw new IOException("test SMTP disconnect");
+            return Task.CompletedTask;
+        };
+        Assert.Equal(HttpStatusCode.OK, (await admin.Login("admin")).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await admin.Write(HttpMethod.Post, "/users", new
+        {
+            email = "retry@example.test", employeeCode = "0011", fullName = "Nhân viên", department = "Kho",
+            roleIds = new[] { await api.RoleId("WAREHOUSE_STAFF") }
+        })).StatusCode);
+        await WaitForState(api, "PENDING", 1, "ACCOUNT_INVITATION");
+        api.Clock.Advance(TimeSpan.FromMinutes(2));
+        var delivered = await api.Mail.WaitFor("retry@example.test", "đã được tạo");
+        const string password = "NewExamplePassword123";
+        await TestBrowser.Code(await guest.Activate(lost!, password), 422, "INVALID_RESET_TOKEN");
+        Assert.Equal(HttpStatusCode.NoContent, (await guest.Activate(delivered, password)).StatusCode);
+    }
 
-    private static async Task WaitForState(IdentityFixture api, string state, int attempts)
+    private static async Task WaitForState(IdentityFixture api, string state, int attempts,
+        string eventType = "PASSWORD_RESET_REQUESTED")
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         while ((long)(await api.Sql("""
-            SELECT count(*) FROM infra.outbox WHERE event_type='PASSWORD_RESET_REQUESTED' AND state=@state AND attempts=@attempts
-            """, ("state", state), ("attempts", attempts)))! == 0)
+            SELECT count(*) FROM infra.outbox WHERE event_type=@type AND state=@state AND attempts=@attempts
+            """, ("type", eventType), ("state", state), ("attempts", attempts)))! == 0)
             await Task.Delay(100, timeout.Token);
     }
 }

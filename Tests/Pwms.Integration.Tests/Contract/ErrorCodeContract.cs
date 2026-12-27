@@ -14,7 +14,7 @@ public sealed partial class ErrorCodeContract(PostgresFixture postgres) : IClass
         { "SERVICE_UNAVAILABLE", 503 }, { "INTERNAL_ERROR", 500 },
         { "INVALID_CREDENTIALS", 401 }, { "INVALID_REFRESH_TOKEN", 401 }, { "INVALID_RESET_TOKEN", 422 },
         { "LAST_ADMIN", 409 }, { "REFRESH_ALREADY_ROTATED", 409 }, { "PASSWORD_POLICY", 422 },
-        { "PASSWORD_REUSED", 422 }, { "PASSWORD_CHANGE_REQUIRED", 403 }, { "EMAIL_VERIFICATION_REQUIRED", 403 },
+        { "PASSWORD_REUSED", 422 }, { "EMAIL_VERIFICATION_REQUIRED", 403 },
         { "INVALID_CURRENT_PASSWORD", 422 }, { "INVALID_ROLE", 422 }, { "INVALID_PERMISSION", 422 },
         { "SELF_DEACTIVATION", 409 }, { "SYSTEM_ROLE", 409 }, { "OTP_INVALID_OR_EXPIRED", 422 },
         { "INVITATION_UNAVAILABLE", 409 }, { "INVALID_AVATAR", 422 }, { "INVALID_SPREADSHEET", 422 },
@@ -52,7 +52,7 @@ public sealed partial class ErrorCodeContract(PostgresFixture postgres) : IClass
             case "BAD_REQUEST":
                 return (await admin.Get("/users/not-a-guid"), ["id"], []);
             case "ANTIFORGERY_FAILED":
-                return (await anon.Request(post, "/auth/login", JsonContent.Create(new { userName = "staff", password = ContractAssert.Password })), [], []);
+                return (await anon.Request(post, "/auth/login", JsonContent.Create(new { email = "staff@example.test", password = ContractAssert.Password })), [], []);
             case "ORIGIN_NOT_ALLOWED":
                 return (await CustomRequest(env, anon, post, "/auth/logout", "Origin", "https://untrusted.example.test"), [], []);
             case "UNAUTHENTICATED":
@@ -72,9 +72,9 @@ public sealed partial class ErrorCodeContract(PostgresFixture postgres) : IClass
             case "DUPLICATE_VALUE":
                 return (await admin.Write(post, "/users", new
                 {
-                    userName = "CONTRACTSTAFF", email = "CONTRACTSTAFF@EXAMPLE.TEST", employeeCode = "CONTRACTSTAFF",
+                    email = "CONTRACTSTAFF@EXAMPLE.TEST", employeeCode = "CONTRACTSTAFF",
                     fullName = "Trùng định danh", department = "Kho", roleIds = new[] { env.StaffRole }
-                }), ["userName", "email", "employeeCode"], []);
+                }), ["email", "employeeCode"], []);
             case "VERSION_CONFLICT":
                 await env.Identity.Sql("UPDATE iam.users SET version=2 WHERE id=@id", ("id", env.UserId));
                 return (await env.Send(admin, ContractRoutes.Find("PUT", "/users/{id}")), [], []);
@@ -128,7 +128,7 @@ public sealed partial class ErrorCodeContract(PostgresFixture postgres) : IClass
 
     private static async Task<HttpResponseMessage> Cooldown(ContractEnvironment env)
     {
-        await env.Identity.SeedUser("cooldown", "WAREHOUSE_STAFF", confirmed: false, mustChange: true);
+        await env.Identity.SeedUser("cooldown", "WAREHOUSE_STAFF", confirmed: false);
         using var browser = await env.Login("cooldown");
         return await browser.Write(HttpMethod.Post, "/auth/email-verification/send");
     }

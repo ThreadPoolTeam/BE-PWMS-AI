@@ -8,9 +8,9 @@ internal interface IIdentityAccounts
 {
     Task LockAdministration(CancellationToken ct);
     Task<bool> HasAdministrator(CancellationToken ct);
-    Task<User?> LookupLogin(string normalizedName, CancellationToken ct);
+    Task<User?> LookupLogin(string normalizedEmail, CancellationToken ct);
     Task<User?> LockUser(Guid userId, CancellationToken ct);
-    Task<User?> LockUserByName(string normalizedName, CancellationToken ct);
+    Task<User?> LockUserByEmail(string normalizedEmail, CancellationToken ct);
     Task<User> RequireActor(OperationContext actor, DateTimeOffset now, CancellationToken ct);
     Task<string[]> UserPermissions(Guid userId, CancellationToken ct, bool includeInactive = false);
     Task<SecurityPolicy> Policy(CancellationToken ct);
@@ -27,7 +27,6 @@ internal interface IIdentityPasswords
     PasswordVerificationResult VerifyLogin(User? user, string password);
     void UpgradeHash(User user, string password);
     Task Change(User user, string? newPassword, string? confirmPassword, SecurityPolicy policy, DateTimeOffset now, CancellationToken ct);
-    string IssueTemporary(User user, DateTimeOffset now);
     Task InvalidateResetTokens(Guid userId, DateTimeOffset now, CancellationToken ct);
 }
 

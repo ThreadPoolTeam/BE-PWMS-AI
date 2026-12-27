@@ -30,8 +30,7 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
                     .Select(u => (Guid?)u.Id).SingleOrDefaultAsync(token);
                 if (id is null) return null;
                 var owner = await queries.LockUser(id.Value, token);
-                if (owner is not { IsActive: true } || owner.NormalizedEmail != request.Email ||
-                    owner.InvitationExpired(now))
+                if (owner is not { IsActive: true, IsActivated: true } || owner.NormalizedEmail != request.Email)
                     return null;
 
                 return await PrepareOtp(owner, EmailOtp.ResetPassword, job.EventId, now, token);
@@ -42,30 +41,32 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
             if (user is not { IsActive: true }) return null;
 
             if (job.EventType == OtpCodes.VerificationRequested)
-                return user.EmailConfirmed && (!user.MustChangePassword || user.TemporaryPasswordExpiresAt is null)
-                    ? null : await PrepareOtp(user, EmailOtp.VerifyEmail, job.EventId, now, token);
+                return user.EmailConfirmed ? null : await PrepareOtp(user, EmailOtp.VerifyEmail, job.EventId, now, token);
 
             var invite = await db.Invitations.FindAsync([user.Id], token);
-            if (!user.MustChangePassword || invite is null || invite.DeliveryId != job.EventId || invite.Status != AccountInvitation.Pending ||
-                (user.ActivatedAt is not null && (!invite.ReplacesEmail ||
-                    await db.Sessions.AnyAsync(s => s.UserId == user.Id && s.CreatedAt >= invite.QueuedAt, token)))) return null;
+            if (user.IsActivated || invite is null || invite.DeliveryId != job.EventId || invite.Status != AccountInvitation.Pending)
+                return null;
 
-            var temporaryPassword = passwords.IssueTemporary(user, now);
-            invite.ExpiresAt = user.TemporaryPasswordExpiresAt;
+            // Only the link in the latest mail works, so a retry replaces the previous one.
+            var secret = Secrets.Token();
+            invite.ExpiresAt = now.AddHours(72);
             invite.Attempts = job.Attempts;
-            user.Touch(now);
+            await passwords.InvalidateResetTokens(user.Id, now, token);
+            codes.AddResetToken(user.Id, Secrets.HashToken(secret), invite.ExpiresAt.Value);
             await db.SaveChangesAsync(token);
             await audit.Write(new OperationContext(null, null, null, null, null, userRequest.TraceId),
-                "INVITATION_PASSWORD_ISSUED", "USER", user.Id, token, after: new { invite.ExpiresAt, invite.Attempts });
+                "INVITATION_LINK_ISSUED", "USER", user.Id, token, after: new { invite.ExpiresAt, invite.Attempts });
 
-            const string subject = "Thông tin đăng nhập và xác thực tài khoản PWMS";
+            const string subject = "Tài khoản PWMS của bạn đã được tạo";
+            // The fragment stays in the browser, so the secret never reaches server or proxy logs.
+            var link = new UriBuilder(mail.LoginUrl) { Fragment = "activation=" + secret }.Uri.AbsoluteUri;
             return new IdentityMail(user.Email!, subject, $"""
                 Xin chào {user.FullName},
-                Địa chỉ đăng nhập: {mail.LoginUrl}
-                Tên đăng nhập: {user.UserName}
-                Mật khẩu tạm: {temporaryPassword}
-                Mật khẩu tạm có hiệu lực 72 giờ. Hãy xác thực email và đổi mật khẩu sau khi đăng nhập.
-                """, IdentityMailTemplates.AccountCredentials(subject, user.FullName, user.UserName!, temporaryPassword, mail.LoginUrl), user.Id);
+                Tài khoản PWMS-AI của bạn đã được tạo.
+                Email đăng nhập: {user.Email}
+                Mở liên kết để đặt mật khẩu cho lần đăng nhập đầu tiên: {link}
+                Liên kết có hiệu lực 72 giờ và dùng được một lần.
+                """, IdentityMailTemplates.AccountCreated(subject, user.FullName, user.Email!, link), user.Id);
         }, ct);
 
     public async Task<bool> CanSend(OutboxMessage job, IdentityMail message, CancellationToken ct)

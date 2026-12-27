@@ -17,9 +17,8 @@ public sealed partial class ErrorCodeContract
                 {
                     currentPassword = ContractAssert.Password, newPassword = ContractAssert.Password, confirmPassword = ContractAssert.Password
                 }), ["newPassword"], []);
-            case "PASSWORD_CHANGE_REQUIRED":
             case "EMAIL_VERIFICATION_REQUIRED":
-                using (var gated = await env.LoginDuringAccountSetup("settingsgate", code == "PASSWORD_CHANGE_REQUIRED"))
+                using (var gated = await env.LoginUnverified("settingsgate"))
                     return (await gated.Get("/users"), [], []);
             case "INVALID_CURRENT_PASSWORD":
                 const string incorrect = "IncorrectCurrentP460";

@@ -25,12 +25,11 @@ public sealed class BodyBoundaryContract(PostgresFixture postgres) : IClassFixtu
         switch (path)
         {
             case "/auth/login":
-                var name = new string('u', 64);
                 var password = " " + new string('p', 125) + "5 ";
                 var id = await env.Identity.SeedUser("boundary", "WAREHOUSE_STAFF", password);
-                await env.Identity.Sql("UPDATE iam.users SET user_name=@name,normalized_user_name=upper(@name) WHERE id=@id",
-                    ("name", name), ("id", id));
-                body["userName"] = $" {name} ";
+                await env.Identity.Sql("UPDATE iam.users SET email=@email,normalized_email=upper(@email) WHERE id=@id",
+                    ("email", LongEmail), ("id", id));
+                body["email"] = $" {LongEmail} ";
                 body["password"] = password;
                 break;
             case "/auth/forgot-password":
@@ -53,7 +52,6 @@ public sealed class BodyBoundaryContract(PostgresFixture postgres) : IClassFixtu
                 body["department"] = Span('D', 100);
                 body["fullName"] = Span('F', 150);
                 body["email"] = $" {LongEmail} ";
-                if (path == "/users") body["userName"] = Span('u', 64);
                 break;
             case "/roles":
             case "/roles/{id}":
@@ -100,7 +98,7 @@ public sealed class BodyBoundaryContract(PostgresFixture postgres) : IClassFixtu
         }
         foreach (var field in body.Where(item => item.Value is JsonValue atom && atom.TryGetValue<string>(out _)))
             if (view.ValueKind == JsonValueKind.Object && view.TryGetProperty(field.Key, out var actual) &&
-                field.Key is not ("code" or "userName"))
+                field.Key != "code")
                 Assert.Equal(field.Value!.GetValue<string>().Trim(), actual.GetString());
         if (path == "/security-settings")
             Assert.Equal(128, view.GetProperty("value").GetProperty("passwordMinLength").GetInt32());
@@ -128,7 +126,6 @@ public sealed class BodyBoundaryContract(PostgresFixture postgres) : IClassFixtu
             if (path == "/roles") { body["code"] = $"CLONED{index}"; body["name"] = $"Vai trò {index}"; }
             if (path == "/users")
             {
-                body["userName"] = $"boundary{index}";
                 body["employeeCode"] = $"BOUND{index}";
                 body["email"] = $"boundary{index}@example.test";
             }

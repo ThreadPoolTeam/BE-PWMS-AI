@@ -6,21 +6,11 @@ internal sealed class UserSession
     public Guid UserId { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset ExpiresAt { get; init; }
-    public DateTimeOffset? EmailVerifiedAt { get; private set; }
     public DateTimeOffset? RevokedAt { get; private set; }
     public string? RevocationReason { get; private set; }
     public string? Ip { get; init; }
     public string? UserAgent { get; init; }
     public DateTimeOffset[] FailedPasswordChangeTimes { get; set; } = [];
-
-    public bool IsEmailVerified(User user) =>
-        IsEmailVerified(user.EmailConfirmed, user.MustChangePassword, user.TemporaryPasswordExpiresAt, EmailVerifiedAt);
-
-    public static bool IsEmailVerified(bool emailConfirmed, bool mustChangePassword, DateTimeOffset? temporaryExpiresAt,
-        DateTimeOffset? emailVerifiedAt) =>
-        emailConfirmed && (!mustChangePassword || temporaryExpiresAt is null || emailVerifiedAt is not null);
-
-    public void ConfirmEmail(DateTimeOffset now) => EmailVerifiedAt = now;
 
     public void Revoke(DateTimeOffset now, string reason)
     {

@@ -27,7 +27,6 @@ public sealed class ProfileController : IdentityController
         handler.Execute(request, Actor, ct);
 
     [HttpPut("password")]
-    [AllowAccountSetup(EmailVerification = false)]
     [ProducesResponseType(204)]
     public async Task<IActionResult> ChangePassword(ChangePasswordRequest request, [FromServices] IChangePassword handler, CancellationToken ct)
     {

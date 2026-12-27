@@ -12,14 +12,11 @@ internal sealed class ConfirmEmailVerificationHandler(IIdentityAccounts accounts
         {
             var now = clock.GetUtcNow();
             var user = await accounts.RequireActor(actor, now, token);
-            var session = await sessions.Find(actor.SessionId!.Value, user.Id, token) ?? throw Errors.Forbidden();
-            if (session.IsEmailVerified(user) || !await codes.Consume(user.Id, EmailOtp.VerifyEmail, request.Otp, token))
+            if (user.EmailConfirmed || !await codes.Consume(user.Id, EmailOtp.VerifyEmail, request.Otp, token))
                 return false;
 
-            var verifiedBefore = user.EmailConfirmed;
             user.EmailConfirmed = true;
-            session.ConfirmEmail(now);
-            if (await sessions.Revoke(user.Id, now, "EMAIL_VERIFIED_IN_OTHER_SESSION", token, session.Id) > 0)
+            if (await sessions.Revoke(user.Id, now, "EMAIL_VERIFIED_IN_OTHER_SESSION", token, actor.SessionId) > 0)
             {
                 await codes.Invalidate(user.Id, now, token);
                 await passwords.InvalidateResetTokens(user.Id, now, token);
@@ -27,7 +24,7 @@ internal sealed class ConfirmEmailVerificationHandler(IIdentityAccounts accounts
             user.Touch(now);
             await accounts.Save(token);
             await audit.Write(actor, "EMAIL_VERIFIED", "USER", user.Id, token,
-                new { emailConfirmed = verifiedBefore }, new { user.EmailConfirmed });
+                new { emailConfirmed = false }, new { user.EmailConfirmed });
             return true;
         }, ct);
         if (!verified) throw Errors.InvalidOtp();

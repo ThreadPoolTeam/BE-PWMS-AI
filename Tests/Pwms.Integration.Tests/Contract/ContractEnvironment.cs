@@ -111,14 +111,9 @@ internal sealed partial class ContractEnvironment : IAsyncDisposable
         }
     }
 
-    public async Task<TestBrowser> LoginDuringAccountSetup(string actor, bool emailVerified)
+    public async Task<TestBrowser> LoginUnverified(string actor)
     {
-        var id = await Identity.SeedUser(actor, "SYSTEM_ADMIN", confirmed: emailVerified, mustChange: true);
-        if (emailVerified)
-        {
-            // A bootstrap account has already proved its email and its initial password has no deadline.
-            await Identity.Sql("UPDATE iam.users SET temporary_password_expires_at=NULL WHERE id=@id", ("id", id));
-        }
+        await Identity.SeedUser(actor, "SYSTEM_ADMIN", confirmed: false);
         return await Login(actor);
     }
 
@@ -159,11 +154,11 @@ internal sealed partial class ContractEnvironment : IAsyncDisposable
     {
         using var workbook = new XLWorkbook();
         var sheet = workbook.AddWorksheet("Người dùng");
-        var headers = new[] { "Mã nhân viên", "Họ tên", "Tên đăng nhập", "Email", "Số điện thoại", "Bộ phận", "Vai trò" };
+        var headers = new[] { "Mã nhân viên", "Họ tên", "Email", "Số điện thoại", "Bộ phận", "Vai trò" };
         for (var column = 0; column < headers.Length; column++) sheet.Cell(1, column + 1).Value = headers[column];
         for (var index = 0; index < rows; index++)
         {
-            var values = new[] { $"{index:D4}", "Nguyễn Văn An", $"imported{index}", $"imported{index}@example.test",
+            var values = new[] { $"{index:D4}", "Nguyễn Văn An", $"imported{index}@example.test",
                 "0900010000", "Kho", invalid ? "UNKNOWN_ROLE" : "WAREHOUSE_STAFF;WAREHOUSE_STAFF" };
             for (var column = 0; column < values.Length; column++) sheet.Cell(index + 2, column + 1).Value = values[column];
         }

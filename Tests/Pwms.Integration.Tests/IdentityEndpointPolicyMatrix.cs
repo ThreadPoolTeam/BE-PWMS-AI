@@ -31,7 +31,6 @@ internal static class IdentityEndpointPolicyMatrix
         POST users/{id}/deactivate USER_MANAGE
         POST users/{id}/activate USER_MANAGE
         POST users/{id}/unlock USER_MANAGE
-        POST users/{id}/reset-password USER_MANAGE
         POST users/{id}/revoke-sessions USER_MANAGE
         POST users/{id}/resend-invitation USER_MANAGE
         GET users/{id}/avatar SignedIn

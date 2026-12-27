@@ -18,11 +18,9 @@ internal sealed class Sessions(IdentityDbContext db, IdentityQueries queries, Ti
 
                   session.RevokedAt == null && session.ExpiresAt > now &&
                   db.RefreshTokens.Any(t => t.SessionId == session.Id && t.UsedAt == null && t.ExpiresAt > now)
-            select new { user.FullName, user.MustChangePassword, user.EmailConfirmed,
-                user.TemporaryPasswordExpiresAt, session.EmailVerifiedAt }).SingleOrDefaultAsync(ct);
+            select new { user.FullName, user.EmailConfirmed }).SingleOrDefaultAsync(ct);
         return identity is null ? null : new SessionIdentity(userId, sessionId, identity.FullName,
-            identity.MustChangePassword, await queries.UserPermissions(userId, ct), UserSession.IsEmailVerified(identity.EmailConfirmed,
-                identity.MustChangePassword, identity.TemporaryPasswordExpiresAt, identity.EmailVerifiedAt));
+            await queries.UserPermissions(userId, ct), identity.EmailConfirmed);
     }
 
     public UserSession Create(User user, OperationContext actor, SecurityPolicy policy, DateTimeOffset now)
@@ -47,7 +45,7 @@ internal sealed class Sessions(IdentityDbContext db, IdentityQueries queries, Ti
         var token = new RefreshToken { SessionId = session.Id, Hash = Secrets.HashToken(secret), ExpiresAt = refreshExpiry };
         db.RefreshTokens.Add(token);
         var grant = new SessionGrant(user.Id, session.Id, secret,
-            Earlier(now.AddMinutes(15), refreshExpiry), refreshExpiry, user.MustChangePassword, session.IsEmailVerified(user));
+            Earlier(now.AddMinutes(15), refreshExpiry), refreshExpiry, user.EmailConfirmed);
         return (token, grant);
     }
 

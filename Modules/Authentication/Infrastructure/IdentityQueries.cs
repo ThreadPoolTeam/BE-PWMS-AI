@@ -15,8 +15,8 @@ internal sealed class IdentityQueries(IdentityDbContext db, ILookupNormalizer no
     public Task LockAdministration(CancellationToken ct) =>
         db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({AdministrationLock})", ct);
 
-    public Task<User?> LookupLogin(string normalizedName, CancellationToken ct) =>
-        db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.NormalizedUserName == normalizedName, ct);
+    public Task<User?> LookupLogin(string normalizedEmail, CancellationToken ct) =>
+        db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail, ct);
 
     public Task<string?> AvatarKey(Guid userId, CancellationToken ct) => db.Users.AsNoTracking()
         .Where(u => u.Id == userId).Select(u => u.AvatarKey).SingleOrDefaultAsync(ct);
@@ -29,8 +29,8 @@ internal sealed class IdentityQueries(IdentityDbContext db, ILookupNormalizer no
         .FromSqlInterpolated($"SELECT * FROM iam.users WHERE id = {userId} FOR UPDATE")
         .SingleOrDefaultAsync(ct);
 
-    public Task<User?> LockUserByName(string name, CancellationToken ct) => db.Users
-        .FromSqlInterpolated($"SELECT * FROM iam.users WHERE normalized_user_name = {name} FOR UPDATE")
+    public Task<User?> LockUserByEmail(string normalizedEmail, CancellationToken ct) => db.Users
+        .FromSqlInterpolated($"SELECT * FROM iam.users WHERE normalized_email = {normalizedEmail} FOR UPDATE")
         .SingleOrDefaultAsync(ct);
 
     public Task<string[]> UserPermissions(Guid userId, CancellationToken ct, bool includeInactive = false) =>
@@ -46,7 +46,7 @@ internal sealed class IdentityQueries(IdentityDbContext db, ILookupNormalizer no
             SELECT EXISTS (
                 SELECT membership.user_id FROM iam.user_roles membership
                 JOIN iam.users owner ON owner.id = membership.user_id AND owner.is_active
-                    AND owner.email_confirmed AND NOT owner.must_change_password
+                    AND owner.email_confirmed AND owner.activated_at IS NOT NULL
                 JOIN iam.roles role ON role.id = membership.role_id AND role.is_active
                 JOIN iam.role_permissions grant_row ON grant_row.role_id = role.id
                 JOIN iam.permissions permission ON permission.id = grant_row.permission_id

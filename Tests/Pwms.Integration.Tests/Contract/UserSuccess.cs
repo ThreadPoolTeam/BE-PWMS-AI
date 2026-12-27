@@ -22,7 +22,7 @@ internal static partial class SuccessCases
                 break;
             case "/users/{id}/resend-invitation":
                 await api.Sql("""
-                    UPDATE iam.users SET activated_at=NULL,email_confirmed=false,must_change_password=true WHERE id=@id;
+                    UPDATE iam.users SET activated_at=NULL,email_confirmed=false WHERE id=@id;
                     UPDATE iam.account_invitations SET queued_at=now()-interval '2 minutes' WHERE user_id=@id
                     """, id);
                 break;
@@ -51,7 +51,7 @@ internal static partial class SuccessCases
                 await using (var body = await response.Content.ReadAsStreamAsync())
                 using (var workbook = new XLWorkbook(body))
                 {
-                    Assert.Equal(7, workbook.Worksheet(1).Row(1).CellsUsed().Count());
+                    Assert.Equal(6, workbook.Worksheet(1).Row(1).CellsUsed().Count());
                     Assert.Contains(workbook.Worksheets.SelectMany(s => s.CellsUsed()), cell => cell.GetString() == "WAREHOUSE_STAFF");
                 }
                 return;
@@ -69,9 +69,9 @@ internal static partial class SuccessCases
                 Assert.Equal($"/api/v1/users/{created}", response.Headers.Location?.AbsolutePath);
                 User(view, created, 1);
                 Assert.False(view.GetProperty("emailConfirmed").GetBoolean());
-                Assert.True(view.GetProperty("mustChangePassword").GetBoolean());
-                var invite = await api.Mail.WaitFor("created@example.test", "Thông tin đăng nhập");
-                Assert.Matches("Mật khẩu tạm: [A-HJ-NP-Za-km-z2-9]{16}", invite);
+                Assert.False(view.GetProperty("isActivated").GetBoolean());
+                var invite = await api.Mail.WaitFor("created@example.test", "đã được tạo");
+                Assert.NotEmpty(TestBrowser.ActivationToken(invite));
                 Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.account_invitations WHERE user_id=@id", ("id", created)));
                 Assert.Equal("0001", await api.Sql("SELECT employee_code FROM iam.users WHERE id=@id", ("id", created)));
                 break;
@@ -102,25 +102,11 @@ internal static partial class SuccessCases
                 Assert.Equal(System.Text.Json.JsonValueKind.Null, view.GetProperty("lockoutEnd").ValueKind);
                 Assert.Equal(true, await api.Sql("SELECT lockout_end IS NULL AND access_failed_count=0 FROM iam.users WHERE id=@id", id));
                 break;
-            case (_, "/users/{id}/reset-password"):
-                Assert.True(response.Headers.CacheControl?.NoStore);
-                User(view.GetProperty("user"), env.UserId, 2);
-                var password = view.GetProperty("temporaryPassword").GetString()!;
-                Assert.Equal(16, password.Length);
-                Assert.Matches("^[A-HJ-NP-Za-km-z2-9]+$", password);
-                Assert.Contains(password, char.IsAsciiDigit);
-                Assert.Contains(password, char.IsAsciiLetterUpper);
-                Assert.Contains(password, char.IsAsciiLetterLower);
-                Assert.Equal(true, await api.Sql("""
-                    SELECT must_change_password AND temporary_password_expires_at>now()+interval '71 hours'
-                        AND password_hash<>@clear FROM iam.users WHERE id=@id
-                    """, id, ("clear", password)));
-                break;
             case (_, "/users/{id}/revoke-sessions"):
                 Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.user_sessions WHERE user_id=@id AND revoked_at IS NOT NULL", id));
                 break;
             case (_, "/users/{id}/resend-invitation"):
-                await api.Mail.WaitFor("contractstaff@example.test", "Thông tin đăng nhập");
+                await api.Mail.WaitFor("contractstaff@example.test", "đã được tạo");
                 Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.account_invitations WHERE user_id=@id", id));
                 break;
             case (_, "/users/imports/{id}"):
@@ -139,15 +125,15 @@ internal static partial class SuccessCases
         var view = await ContractAssert.Success(preview, 200);
         Assert.Equal(1, view.GetProperty("total").GetInt32());
         Assert.Equal("0000", Assert.Single(view.GetProperty("users").EnumerateArray()).GetProperty("employeeCode").GetString());
-        Assert.Equal(0L, await api.Sql("SELECT count(*) FROM iam.users WHERE user_name='imported0'"));
+        Assert.Equal(0L, await api.Sql("SELECT count(*) FROM iam.users WHERE email='imported0@example.test'"));
 
         using var execute = await env.Send(admin, route, "/users/import?dryRun=false");
         var created = await ContractAssert.Success(execute, 201);
         var batch = created.GetProperty("id").GetGuid();
         Assert.Equal($"/api/v1/users/imports/{batch}", execute.Headers.Location?.AbsolutePath);
         Assert.Equal(1, await api.Sql("SELECT total FROM iam.user_imports WHERE id=@id", ("id", batch)));
-        Assert.Equal("0900010000", await api.Sql("SELECT phone_number FROM iam.users WHERE user_name='imported0'"));
-        await api.Mail.WaitFor("imported0@example.test", "Thông tin đăng nhập");
+        Assert.Equal("0900010000", await api.Sql("SELECT phone_number FROM iam.users WHERE email='imported0@example.test'"));
+        await api.Mail.WaitFor("imported0@example.test", "đã được tạo");
         Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.account_invitations WHERE import_id=@id", ("id", batch)));
     }
 }

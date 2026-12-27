@@ -31,7 +31,7 @@ public sealed class CoverageGuards(PostgresFixture postgres) : IClassFixture<Pos
             });
         }).ToArray();
 
-        Assert.Equal(48, ContractRoutes.All.Length);
+        Assert.Equal(47, ContractRoutes.All.Length);
         Assert.Equal(ContractRoutes.All.Select(r => r.Key).Concat(ContractRoutes.InfrastructureRoutes).Order(),
             actual.Select(route => route.Key).Order());
         var discrepancies = new List<string>();
@@ -96,16 +96,15 @@ public sealed class CoverageGuards(PostgresFixture postgres) : IClassFixture<Pos
     public async Task Admin_already_exists_is_reported_by_the_cli_handler()
     {
         await using var api = await postgres.IsolatedApi();
-        var request = new CreateAdminRequest("bootstrap", "bootstrap@example.test", "BOOT01", "Quản trị viên", "Kho");
+        var request = new CreateAdminRequest("bootstrap@example.test", "BOOT01", "Quản trị viên", "Kho",
+            ContractAssert.Password, ContractAssert.Password);
         await using var serviceScope = api.Factory.Services.CreateAsyncScope();
         var handler = serviceScope.ServiceProvider.GetRequiredService<CreateAdminHandler>();
-        var password = await handler.Execute(request, CancellationToken.None);
-        Assert.Equal(16, password.Length);
+        await handler.Execute(request, CancellationToken.None);
         var error = await Assert.ThrowsAsync<AppException>(() => handler.Execute(request, CancellationToken.None));
         Assert.Equal(409, error.Status);
         Assert.Equal("ADMIN_ALREADY_EXISTS", error.Code);
         ContractAssert.Vietnamese(error.Message);
-        Assert.DoesNotContain(password, error.Message);
         Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.users"));
     }
 }

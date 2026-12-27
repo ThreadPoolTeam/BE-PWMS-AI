@@ -12,8 +12,8 @@ namespace Authentication.Infrastructure;
 internal sealed class ImportWorkbook(RequestValidator validator) : IImportWorkbook
 {
     private const int MaxBytesExpanded = 20 * 1024 * 1024;
-    private static readonly string[] Headers = ["Mã nhân viên", "Họ tên", "Tên đăng nhập", "Email", "Số điện thoại", "Bộ phận", "Vai trò"];
-    private static readonly string[] Fields = ["employeeCode", "fullName", "userName", "email", "phoneNumber", "department", "roles"];
+    private static readonly string[] Headers = ["Mã nhân viên", "Họ tên", "Email", "Số điện thoại", "Bộ phận", "Vai trò"];
+    private static readonly string[] Fields = ["employeeCode", "fullName", "email", "phoneNumber", "department", "roles"];
 
     public async Task<SheetContents> Read(Stream file, string fileName, long length, CancellationToken ct)
     {
@@ -108,7 +108,7 @@ internal sealed class ImportWorkbook(RequestValidator validator) : IImportWorkbo
             if (!hasFormula && values.All(string.IsNullOrWhiteSpace)) continue;
             if (rows.Count == 500) throw Invalid();
             rows.Add(new SheetRow(row.RowNumber(), new ImportCandidate(values[0], values[1], values[2],
-                values[3], values[4], values[5], values[6])));
+                values[3], values[4], values[5])));
         }
 
         if (rows.Count == 0) throw Invalid();

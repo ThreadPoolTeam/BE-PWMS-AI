@@ -8,12 +8,14 @@ public sealed class IdentityMailTemplateTests
     private const string Login = "https://pwms.example.test/login?a=1&b=2";
 
     [Fact]
-    public void Account_mail_shows_the_credentials_and_login_link()
+    public void Account_mail_shows_the_login_email_and_two_steps_to_set_a_password()
     {
-        var html = IdentityMailTemplates.AccountCredentials("Tiêu đề", "Nguyễn Minh Quân", "quan.nguyen", "Kp7mXw4RtB9cHn2E", Login);
+        var html = IdentityMailTemplates.AccountCreated("Tiêu đề", "Nguyễn Minh Quân", "quan.nguyen@example.test", Login);
 
-        Assert.Contains("quan.nguyen", html);
-        Assert.Contains("Kp7mXw4RtB9cHn2E", html);
+        Assert.Contains(">quan.nguyen@example.test<", html);
+        Assert.Contains("Nhập mật khẩu của riêng bạn.", html);
+        Assert.DoesNotContain(">3</td>", html);
+        Assert.DoesNotContain("Mật khẩu tạm", html);
         Assert.Contains("href=\"https://pwms.example.test/login?a=1&amp;b=2\"", html);
         AssertComplete(html);
     }
@@ -39,13 +41,11 @@ public sealed class IdentityMailTemplateTests
     [Fact]
     public void Values_are_encoded_and_never_expanded_as_placeholders()
     {
-        var html = IdentityMailTemplates.AccountCredentials("Tiêu đề", "<img src=x onerror=alert(1)>", "{{temporaryPassword}}",
-            "SecretValue12345", Login);
+        var html = IdentityMailTemplates.AccountCreated("Tiêu đề", "<img src=x onerror=alert(1)>", "{{link}}", Login);
 
         Assert.DoesNotContain("<img src=x", html);
         Assert.Contains("&lt;img src=x", html);
-        Assert.Contains("{{temporaryPassword}}", html);
-        Assert.Equal(2, html.Split("SecretValue12345").Length);
+        Assert.Contains(">{{link}}<", html);
     }
 
     [Fact]

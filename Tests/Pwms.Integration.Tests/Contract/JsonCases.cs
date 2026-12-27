@@ -14,7 +14,7 @@ internal static class JsonCases
 
     public static IEnumerable<JsonCase> For(ContractRoute route) => (route.Method, route.Path) switch
     {
-        (_, "/auth/login") => [.. Text("userName", 64, null),
+        (_, "/auth/login") => [.. Email("email"),
             .. Text("password", 128, null).Select(item => item.Label == "whitespace"
                 ? item with { Status = 401, Code = "INVALID_CREDENTIALS" } : item)],
         (_, "/auth/forgot-password") => Email("email", silent: true),
@@ -32,7 +32,7 @@ internal static class JsonCases
             .. PasswordFields("contractadmin")],
         ("POST", "/users") =>
         [
-            .. Text("userName", 64, "invalid/name", bindingRequired: true), .. UserFields(), .. Ids("roleIds"),
+            .. UserFields(), .. Ids("roleIds"),
             new("isActive", "null", null, 400, Binding),
             Value("isActive", "wrong type", "invalid", 400, Binding)
         ],

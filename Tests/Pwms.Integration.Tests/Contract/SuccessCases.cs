@@ -50,7 +50,6 @@ internal static partial class SuccessCases
                 {
                     Assert.True(response.Headers.CacheControl?.NoStore);
                     Assert.True(view.GetProperty("emailConfirmed").GetBoolean());
-                    Assert.False(view.GetProperty("mustChangePassword").GetBoolean());
                     var expires = view.GetProperty("accessExpiresAt").GetDateTimeOffset();
                     Assert.InRange(expires - api.Clock.GetUtcNow(), TimeSpan.FromMinutes(14.5), TimeSpan.FromMinutes(15));
                     Assert.NotEqual(previous, browser.Cookie(TestBrowser.RefreshCookie));
@@ -67,7 +66,7 @@ internal static partial class SuccessCases
             case "/auth/email-verification/send":
             case "/auth/email-verification/confirm":
             {
-                var user = await api.SeedUser("emailsetup", "WAREHOUSE_STAFF", confirmed: false, mustChange: true);
+                var user = await api.SeedUser("emailsetup", "WAREHOUSE_STAFF", confirmed: false);
                 using var browser = await env.Login("emailsetup");
                 const string email = "emailsetup@example.test";
                 var otp = ContractAssert.ExtractOtp(await api.Mail.WaitFor(email, "Mã xác thực email"));
@@ -83,7 +82,7 @@ internal static partial class SuccessCases
                 {
                     using var response = await env.Send(browser, route, body: ContractEnvironment.Parse(new { otp = $" {otp} " }));
                     await ContractAssert.Success(response, 204);
-                    Assert.Equal(true, await api.Sql("SELECT email_confirmed AND must_change_password FROM iam.users WHERE id=@id", ("id", user)));
+                    Assert.Equal(true, await api.Sql("SELECT email_confirmed FROM iam.users WHERE id=@id", ("id", user)));
                     Assert.Equal(0L, await api.Sql("SELECT count(*) FROM iam.email_otps WHERE user_id=@id AND invalidated_at IS NULL", ("id", user)));
                 }
                 break;

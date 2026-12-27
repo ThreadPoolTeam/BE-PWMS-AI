@@ -6,7 +6,7 @@ internal sealed partial class ContractEnvironment
 {
     public JsonObject Json(ContractRoute route) => (route.Method, route.Path) switch
     {
-        (_, "/auth/login") => Parse(new { userName = "contractstaff", password = ContractAssert.Password }),
+        (_, "/auth/login") => Parse(new { email = "contractstaff@example.test", password = ContractAssert.Password }),
         (_, "/auth/forgot-password") => Parse(new { email = "contractstaff@example.test" }),
         (_, "/auth/forgot-password/verify-otp") => Parse(new { email = "contractstaff@example.test", otp = ContractAssert.Otp }),
         (_, "/auth/reset-password") => Parse(new { resetToken = ContractAssert.InvalidToken,
@@ -15,7 +15,7 @@ internal sealed partial class ContractEnvironment
         (_, "/profile") => Parse(new { version = 1, phoneNumber = "0900000001" }),
         (_, "/profile/password") => Parse(new { currentPassword = ContractAssert.Password,
             newPassword = ContractAssert.NewPassword, confirmPassword = ContractAssert.NewPassword }),
-        ("POST", "/users") => Parse(new { userName = "created", email = "created@example.test",
+        ("POST", "/users") => Parse(new { email = "created@example.test",
             employeeCode = "0001", fullName = "Nguyễn Văn An", phoneNumber = "0900000002", department = "Kho",
             roleIds = new[] { StaffRole } }),
         (_, "/users/{id}") => Parse(new { version = 1, email = "contractstaff@example.test",

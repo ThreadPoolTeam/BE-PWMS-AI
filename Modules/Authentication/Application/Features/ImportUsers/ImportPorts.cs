@@ -12,13 +12,13 @@ internal interface IImportWorkbook
 }
 
 internal sealed record ImportRole(Guid Id, string Code, string Name, string[] Permissions);
-internal sealed record ExistingIdentity(string EmployeeCode, string UserName, string Email);
+internal sealed record ExistingIdentity(string EmployeeCode, string Email);
 internal sealed record InvitationStatus(string Status, int Attempts, string EmployeeCode, string FullName);
 
 internal interface IUserImportData
 {
     Task<ImportRole[]> ReadActiveRoles(CancellationToken ct);
-    Task<ExistingIdentity[]> FindExisting(string[] codes, string[] names, string[] emails, CancellationToken ct);
+    Task<ExistingIdentity[]> FindExisting(string[] codes, string[] emails, CancellationToken ct);
     Task<UserImport?> Find(Guid id, CancellationToken ct);
     Task<InvitationStatus[]> InvitationsFor(Guid id, CancellationToken ct);
     void Add(UserImport batch);

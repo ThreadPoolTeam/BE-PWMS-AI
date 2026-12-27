@@ -36,8 +36,8 @@ public sealed class IdentityReviewBoundaryTests(PostgresFixture postgres) : ICla
         const string password = "  Warehouse-Password2027  ";
         Assert.Equal(HttpStatusCode.NoContent, (await browser.Write(HttpMethod.Post, "/auth/reset-password",
             new { resetToken = $" {secret} ", newPassword = password, confirmPassword = password })).StatusCode);
-        await TestBrowser.Code(await browser.Login("staff", password.Trim()), 401, "INVALID_CREDENTIALS");
-        Assert.Equal(HttpStatusCode.OK, (await browser.Login("staff", password)).StatusCode);
+        await TestBrowser.Code(await browser.Login(email, password.Trim()), 401, "INVALID_CREDENTIALS");
+        Assert.Equal(HttpStatusCode.OK, (await browser.Login($" {email} ", password)).StatusCode);
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public sealed class IdentityReviewBoundaryTests(PostgresFixture postgres) : ICla
 
         void AddRow(int index)
         {
-            string[] fields = [$"NV{index}", $"Nhân viên {index}", $"person{index}", $"person{index}@example.test", "", "Kho", "WAREHOUSE_STAFF"];
+            string[] fields = [$"NV{index}", $"Nhân viên {index}", $"person{index}@example.test", "", "Kho", "WAREHOUSE_STAFF"];
             for (var column = 1; column <= fields.Length; column++)
                 sheet.Cell(index + 1, column).Value = fields[column - 1];
         }

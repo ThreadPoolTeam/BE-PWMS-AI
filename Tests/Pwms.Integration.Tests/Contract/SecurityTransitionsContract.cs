@@ -4,7 +4,6 @@ public sealed class SecurityTransitionsContract(PostgresFixture postgres) : ICla
 {
     [Theory]
     [InlineData("deactivate")]
-    [InlineData("reset-password")]
     [InlineData("revoke-sessions")]
     [InlineData("update-email")]
     public async Task Admin_mutations_invalidate_existing_recovery_tokens(string action)

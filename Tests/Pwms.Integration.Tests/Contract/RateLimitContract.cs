@@ -28,7 +28,7 @@ public sealed class RateLimitContract(PostgresFixture postgres) : IClassFixture<
     {
         await using var env = await ContractEnvironment.Start(postgres);
         var route = ContractRoutes.Find("POST", path);
-        await env.Identity.SeedUser("otpbudget", "WAREHOUSE_STAFF", confirmed: false, mustChange: true);
+        await env.Identity.SeedUser("otpbudget", "WAREHOUSE_STAFF", confirmed: false);
         using var browser = route.NeedsAccount ? await env.Login("otpbudget") : env.Browser();
         const string otp = "12345";
         const string ip = "192.0.2.17";
@@ -66,7 +66,7 @@ public sealed class RateLimitContract(PostgresFixture postgres) : IClassFixture<
                 Assert.True(count > 0);
                 await ContractAssert.Problem(response, 429, "TOO_MANY_REQUESTS", []);
                 ContractAssert.RetryAfter(response);
-                Assert.Equal(0L, await env.Identity.Sql("SELECT count(*) FROM iam.users WHERE user_name LIKE 'imported%'"));
+                Assert.Equal(0L, await env.Identity.Sql("SELECT count(*) FROM iam.users WHERE email LIKE 'imported%'"));
                 return;
             }
             await ContractAssert.Success(response, 200);

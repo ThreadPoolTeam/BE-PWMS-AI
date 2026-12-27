@@ -11,7 +11,7 @@ internal sealed class DeactivateUserHandler(UserAccountChanges changes, IIdentit
             if (id == actor.UserId) throw new AppException(409, IdentityCodes.SelfDeactivation, "Bạn không thể tự ngưng tài khoản");
             user.IsActive = false;
             user.DeactivationReason = request.Reason.Trim();
-            await invitations.DiscardUndelivered(user, now, token);
+            await invitations.CancelPending(user.Id, token);
             await sessions.Revoke(user.Id, now, "USER_DEACTIVATED", token);
             await passwords.InvalidateResetTokens(user.Id, now, token);
             await codes.Invalidate(user.Id, now, token);

@@ -11,7 +11,6 @@ using Authentication.Application.Features.AssignUserRoles;
 using Authentication.Application.Features.DeactivateUser;
 using Authentication.Application.Features.ActivateUser;
 using Authentication.Application.Features.UnlockUser;
-using Authentication.Application.Features.AdminResetPassword;
 using Authentication.Application.Features.RevokeUserSessions;
 using Authentication.Application.Features.GetAvatar;
 using Authentication.Application.Features.GetImportTemplate;
@@ -73,15 +72,6 @@ public sealed class UsersController : IdentityController
     [ProducesResponseType<UserView>(200)]
     public Task<UserView> Unlock(Guid id, ReasonedChange request, [FromServices] IUnlockUser handler, CancellationToken ct) =>
         handler.Execute(id, request, Actor, ct);
-
-    [HttpPost("{id}/reset-password")]
-    [Authorize(Policy = Access.UserManage)]
-    [ProducesResponseType<TemporaryPasswordResponse>(200)]
-    public Task<TemporaryPasswordResponse> ResetPassword(Guid id, ReasonedChange request, [FromServices] IAdminResetPassword handler, CancellationToken ct)
-    {
-        NoStore();
-        return handler.Execute(id, request, Actor, ct);
-    }
 
     [HttpPost("{id}/revoke-sessions")]
     [Authorize(Policy = Access.UserManage)]
