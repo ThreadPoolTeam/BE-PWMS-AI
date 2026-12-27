@@ -1,8 +1,9 @@
+using System.Text.RegularExpressions;
 using FluentValidation;
 
 namespace BuildingBlocks.Web;
 
-public static class RequestRules
+public static partial class RequestRules
 {
     public static IRuleBuilderOptions<T, string?> Text<T>(this IRuleBuilder<T, string?> rule, int max, bool required = true) =>
         rule.Must(value => string.IsNullOrWhiteSpace(value) ? !required
@@ -15,15 +16,17 @@ public static class RequestRules
             .WithMessage("Mã chỉ được chứa chữ cái không dấu, số, dấu chấm, gạch ngang và gạch dưới");
 
     public static bool IsEmail(string? value) => value is not null && value.Trim().Length <= 254 &&
-        System.Net.Mail.MailAddress.TryCreate(value.Trim(), out var address) && address.Address == value.Trim() &&
-        !value.Any(char.IsControl);
+        !value.Any(char.IsControl) && EmailPattern().IsMatch(value.Trim());
 
     public static IRuleBuilderOptions<T, string> Email<T>(this IRuleBuilder<T, string> rule) =>
         rule.Must(IsEmail).WithMessage("Địa chỉ email không hợp lệ");
     public static IRuleBuilderOptions<T, string?> Phone<T>(this IRuleBuilder<T, string?> rule) =>
-        rule.Must(value => string.IsNullOrWhiteSpace(value) || (value.Trim().Length <= 32 &&
-            value.Trim().Any(char.IsAsciiDigit) && value.Trim().All(c => char.IsAsciiDigit(c) || c is '+' or '-' or '(' or ')' or ' ')))
-            .WithMessage("Số điện thoại không hợp lệ");
+        rule.Must(value => string.IsNullOrWhiteSpace(value) || IsPhone(value))
+            .WithMessage("Số điện thoại phải có 10 hoặc 11 số bắt đầu bằng 0, hoặc bắt đầu bằng + và mã quốc gia");
+
+    // Spaces, hyphens and parentheses are separators and do not count as digits.
+    public static bool IsPhone(string value) => value.Trim().Length <= 32 && !value.Any(char.IsControl) &&
+        PhonePattern().IsMatch(string.Concat(value.Where(c => c is not (' ' or '-' or '(' or ')'))));
 
     public static IRuleBuilderOptions<T, int> Version<T>(this IRuleBuilder<T, int> rule) =>
         rule.GreaterThan(0).WithMessage("Phiên bản không hợp lệ");
@@ -48,4 +51,10 @@ public static class RequestRules
     public static bool IsOtp(string? code) => code is { Length: 6 } && code.All(char.IsAsciiDigit);
 
     public static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    [GeneratedRegex(@"\A(?=[^@]{1,64}@)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])\z")]
+    private static partial Regex EmailPattern();
+
+    [GeneratedRegex(@"\A(?:0[0-9]{9,10}|\+[1-9][0-9]{7,14})\z")]
+    private static partial Regex PhonePattern();
 }

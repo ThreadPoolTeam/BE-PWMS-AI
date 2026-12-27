@@ -8,6 +8,8 @@ public sealed class BodyBoundaryContract(PostgresFixture postgres) : IClassFixtu
     private static readonly string LongEmail =
         new string('a', 64) + "@" + new string('b', 63) + "." + new string('c', 63) + "." + new string('d', 61);
 
+    private const string LongPhone = "+1  2  3 4 5 6 7 8 9 0 1 2 3 4 5";
+
     public static IEnumerable<object[]> BoundaryRoutes => ContractRoutes.All
         .Where(route => route.Body == BodyKind.Json && route.Path is not
             ("/auth/forgot-password/verify-otp" or "/auth/email-verification/confirm" or "/users/{id}/roles" or "/roles/{id}/permissions"))
@@ -47,7 +49,7 @@ public sealed class BodyBoundaryContract(PostgresFixture postgres) : IClassFixtu
             case "/users":
             case "/users/{id}":
                 body["employeeCode"] = Span('E', 32);
-                body["phoneNumber"] = Span('3', 32);
+                body["phoneNumber"] = LongPhone;
                 body["department"] = Span('D', 100);
                 body["fullName"] = Span('F', 150);
                 body["email"] = $" {LongEmail} ";
@@ -60,7 +62,7 @@ public sealed class BodyBoundaryContract(PostgresFixture postgres) : IClassFixtu
                 if (path == "/roles") body["code"] = Span('C', 64);
                 break;
             case "/profile":
-                body["phoneNumber"] = Span('3', 32);
+                body["phoneNumber"] = LongPhone;
                 break;
             case "/users/{id}/activate":
                 await env.Identity.Sql("UPDATE iam.users SET is_active=false WHERE id=@id", ("id", env.UserId));

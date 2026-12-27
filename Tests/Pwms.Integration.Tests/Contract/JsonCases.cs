@@ -54,10 +54,13 @@ internal static class JsonCases
     private static IEnumerable<JsonCase> RoleFields() =>
         [.. Text("name", 100, "Control\tcharacter", bindingRequired: true),
             .. Text("description", 500, "Control\tcharacter", optional: true)];
-    private static IEnumerable<JsonCase> Phone() => Text("phoneNumber", 32, "invalid-phone", optional: true, repeated: '3');
+    private static IEnumerable<JsonCase> Phone() =>
+        [.. Text("phoneNumber", 32, "invalid-phone", optional: true, repeated: '3'),
+            Value("phoneNumber", "too short", "090000000"), Value("phoneNumber", "misplaced plus", "0900+000001")];
 
     private static IEnumerable<JsonCase> Email(string key, bool silent = false, string code = Validation, bool bindingRequired = false) =>
-        Text(key, 254, "invalid-email", code: code, bindingRequired: bindingRequired).Select(item =>
+        Text(key, 254, "invalid-email", code: code, bindingRequired: bindingRequired)
+            .Append(Value(key, "incomplete domain", "staff@example", code: code)).Select(item =>
             silent && item.Status == 422 ? item with { Status = 204, Code = "" } : item);
 
     private static IEnumerable<JsonCase> OtpField() =>

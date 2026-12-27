@@ -14,6 +14,7 @@
 - Test hợp đồng gọi đủ 48 endpoint và mọi mã lỗi quan sát được qua HTTP. Thêm endpoint hoặc mã lỗi mà thiếu ca test thì bộ test báo đỏ.
 - Thêm quy tắc cấm push thẳng hay vượt bảo vệ `dev`, `staging`, `main` và skill `git-workflow`.
 - Thêm mẫu thư HTML cho thông tin đăng nhập, OTP xác thực email và OTP đặt lại mật khẩu. Bản chữ trơn vẫn gửi kèm.
+- Siết quy tắc email và số điện thoại dùng chung cho API, import và `create-admin`.
 
 ## Đã chốt
 

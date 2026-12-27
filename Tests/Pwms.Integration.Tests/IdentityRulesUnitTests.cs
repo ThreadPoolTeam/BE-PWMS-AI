@@ -56,6 +56,42 @@ public sealed class IdentityRulesUnitTests
         Assert.Equal(valid, RequestRules.IsOtp(value));
 
     [Theory]
+    [InlineData("staff@example.com", true)]
+    [InlineData(" first.last+tag@mail.example.com.vn ", true)]
+    [InlineData("staff@localhost", false)]
+    [InlineData("staff@example", false)]
+    [InlineData("staff@example.", false)]
+    [InlineData("staff@-example.com", false)]
+    [InlineData("staff@example.com, other@example.com", false)]
+    [InlineData("first..last@example.com", false)]
+    [InlineData(".staff@example.com", false)]
+    [InlineData("nhân.viên@example.com", false)]
+    [InlineData("\"a b\"@example.com", false)]
+    [InlineData("staff@example.com\n", false)]
+    [InlineData(null, false)]
+    public void Email_needs_a_plain_mailbox_and_a_full_domain(string? value, bool valid) =>
+        Assert.Equal(valid, RequestRules.IsEmail(value));
+
+    [Theory]
+    [InlineData("0900000001", true)]
+    [InlineData("02583123456", true)]
+    [InlineData(" 090 000-0001 ", true)]
+    [InlineData("+84 (90) 000 0001", true)]
+    [InlineData("1", false)]
+    [InlineData("090000000", false)]
+    [InlineData("090000000123", false)]
+    [InlineData("9000000001", false)]
+    [InlineData("0900+000001", false)]
+    [InlineData("+0900000001", false)]
+    [InlineData("+1234567", false)]
+    [InlineData("+1234567890123456", false)]
+    [InlineData("(((1", false)]
+    [InlineData("٠٩٠٠٠٠٠٠٠١", false)]
+    [InlineData("0900000001\n", false)]
+    public void Phone_needs_a_domestic_or_international_number(string value, bool valid) =>
+        Assert.Equal(valid, RequestRules.IsPhone(value));
+
+    [Theory]
     [InlineData(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, ".png")]
     [InlineData(new byte[] { 255, 216, 255 }, ".jpg")]
     [InlineData(new byte[] { 60, 115, 118, 103 }, null)]
