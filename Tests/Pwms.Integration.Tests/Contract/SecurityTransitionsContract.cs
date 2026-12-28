@@ -17,7 +17,11 @@ public sealed class SecurityTransitionsContract(PostgresFixture postgres) : ICla
         var path = action == "update-email" ? "/users/{id}" : $"/users/{{id}}/{action}";
         var route = ContractRoutes.Find(method, path);
         var body = env.Json(route);
-        if (action == "update-email") body["email"] = "new-email@example.test";
+        if (action == "update-email")
+        {
+            body["email"] = "new-email@example.test";
+            body["reason"] = "Đổi hộp thư";
+        }
         using var mutation = await env.Send(admin, route, body: body);
         await ContractAssert.Success(mutation, route.Status);
         using var invalid = await staff.Get("/profile");

@@ -13,6 +13,7 @@ public sealed class AuditMutationContract(PostgresFixture postgres) : IClassFixt
         const string phone = "0987654123";
         body["email"] = email;
         body["phoneNumber"] = phone;
+        body["reason"] = "Đổi thông tin liên hệ";
         using var update = await env.Send(browser, route, body: body);
         await ContractAssert.Success(update, 200);
         var id = (Guid)(await env.Identity.Sql("""
