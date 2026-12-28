@@ -1,9 +1,13 @@
+using System.Diagnostics;
+using System.Globalization;
 using BuildingBlocks.Exceptions;
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace BuildingBlocks.Web;
 
@@ -11,30 +15,74 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problems, ILogger
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken)
     {
+        var causes = Causes(exception).ToArray();
         var problem = exception switch
         {
-            AppException e => Create(e.Status, e.Code, e.Message),
-            ValidationException e => CreateValidation(e),
-            BadHttpRequestException e => Create(e.StatusCode, "BAD_REQUEST", "Yêu cầu không hợp lệ"),
-            _ => Create(StatusCodes.Status500InternalServerError, "INTERNAL_ERROR", "Hệ thống gặp lỗi, vui lòng thử lại"),
+            AppException e => ApiProblemExtensions.Problem(e.Status, e.Code, e.Message, e.Errors),
+            ValidationException e => RequestValidationFilter.ValidationProblem(e.Errors),
+            BadHttpRequestException e => ApiProblemExtensions.Problem(e.StatusCode),
+            InvalidDataException when context.Request.HasFormContentType => ApiProblemExtensions.Problem(400),
+            _ => DatabaseProblem(causes),
         };
 
-        // Never send exception details to the client; the trace id links the response to this log entry.
-        if (problem.Status >= 500) logger.LogError(exception, "Unhandled exception");
+        if (exception is AppException { Details: { } details })
+            foreach (var entry in details) problem.Extensions[entry.Key] = entry.Value;
+
+        if (problem.Status is >= 500)
+        {
+            var traceId = ApiProblemExtensions.TraceId(context);
+            foreach (var cause in causes)
+            {
+                var postgres = cause as PostgresException;
+                // The exception object and its message can disclose SQL, parameter values or connection details.
+                logger.LogError("API failure {TraceId} {ExceptionType} {SqlState} {ConstraintName}{NewLine}{StackTrace}",
+                    traceId, cause.GetType().FullName, postgres?.SqlState, postgres?.ConstraintName,
+                    Environment.NewLine, new StackTrace(cause, fNeedFileInfo: false).ToString());
+            }
+        }
+
+        if (problem.Status == 429 && !context.Response.Headers.ContainsKey("Retry-After"))
+        {
+            var retryAfter = (exception as AppException)?.RetryAfterSeconds ?? 60;
+            context.Response.Headers.RetryAfter = retryAfter.ToString(CultureInfo.InvariantCulture);
+        }
 
         context.Response.StatusCode = problem.Status!.Value;
         return await problems.TryWriteAsync(new ProblemDetailsContext { HttpContext = context, ProblemDetails = problem });
     }
 
-    private static ProblemDetails Create(int status, string code, string title) =>
-        new() { Status = status, Title = title, Extensions = { ["code"] = code } };
-
-    private static ProblemDetails CreateValidation(ValidationException exception)
+    private static ProblemDetails DatabaseProblem(Exception[] causes)
     {
-        var problem = Create(StatusCodes.Status422UnprocessableEntity, "VALIDATION_FAILED", "Dữ liệu chưa hợp lệ");
-        problem.Extensions["errors"] = exception.Errors
-            .GroupBy(e => char.ToLowerInvariant(e.PropertyName[0]) + e.PropertyName[1..])
-            .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToArray());
-        return problem;
+        if (causes.Any(e => e is DbUpdateConcurrencyException))
+            return ApiProblemExtensions.Problem(409, ApiCodes.VersionConflict, "Dữ liệu đã thay đổi, vui lòng tải lại");
+
+        var states = causes.OfType<PostgresException>().Select(p => p.SqlState).ToArray();
+        if (states.Contains(PostgresErrorCodes.UniqueViolation))
+            return ApiProblemExtensions.Problem(409, ApiCodes.Duplicate, "Thông tin định danh đã tồn tại");
+        if (states.Any(s => s is PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected))
+            return ApiProblemExtensions.Problem(409, ApiCodes.Conflict, "Giao dịch có xung đột, vui lòng thử lại");
+
+        if (states.Any(IsPostgresUnavailable) || causes.Any(e => e is NpgsqlException { IsTransient: true } and not PostgresException))
+            return ApiProblemExtensions.Problem(503);
+
+        return ApiProblemExtensions.Problem(500);
+    }
+
+    private static bool IsPostgresUnavailable(string state) =>
+        state.StartsWith("08", StringComparison.Ordinal) ||
+        state is PostgresErrorCodes.AdminShutdown or PostgresErrorCodes.CrashShutdown or
+            PostgresErrorCodes.CannotConnectNow or PostgresErrorCodes.TooManyConnections or PostgresErrorCodes.QueryCanceled;
+
+    private static IEnumerable<Exception> Causes(Exception exception)
+    {
+        yield return exception;
+        if (exception is AggregateException aggregate)
+        {
+            foreach (var inner in aggregate.InnerExceptions.SelectMany(Causes)) yield return inner;
+        }
+        else if (exception.InnerException is { } inner)
+        {
+            foreach (var cause in Causes(inner)) yield return cause;
+        }
     }
 }

@@ -1,0 +1,142 @@
+using System.Text.Json;
+
+namespace Pwms.Integration.Tests.Contract;
+
+internal static partial class SuccessCases
+{
+    public static Task Run(ContractEnvironment env, ContractRoute route, TestBrowser admin) => route.Path.Split('/')[1] switch
+    {
+        "auth" => Auth(env, route),
+        "profile" => Profile(env, route),
+        "users" => Users(env, route, admin),
+        "roles" or "permissions" => Roles(env, route, admin),
+        _ => Oversight(env, route, admin)
+    };
+
+    private static async Task Auth(ContractEnvironment env, ContractRoute route)
+    {
+        const string staff = "contractstaff";
+        var api = env.Identity;
+        using var anonymous = env.Browser();
+        switch (route.Path)
+        {
+            case "/auth/antiforgery":
+            {
+                using var response = await env.Send(anonymous, route);
+                Assert.True(response.Headers.CacheControl?.NoStore);
+                var token = (await ContractAssert.Success(response, 200)).GetProperty("requestToken").GetString();
+                Assert.False(string.IsNullOrWhiteSpace(token));
+                Assert.Contains(response.Headers.GetValues("Set-Cookie"), value => value.StartsWith("__Host-pwms-csrf=") &&
+                    value.Contains("secure", StringComparison.OrdinalIgnoreCase) &&
+                    value.Contains("httponly", StringComparison.OrdinalIgnoreCase));
+                break;
+            }
+            case "/auth/login":
+            case "/auth/refresh":
+            case "/auth/logout":
+            {
+                using var browser = route.Path == "/auth/login" ? env.Browser() : await env.Login(staff);
+                var previous = browser.Cookie(TestBrowser.RefreshCookie);
+                using var response = await env.Send(browser, route);
+                var view = await ContractAssert.Success(response, route.Status);
+                var actor = ("user", (object)env.UserId);
+                if (route.Status == 204)
+                {
+                    Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.user_sessions WHERE user_id=@user AND revoked_at IS NOT NULL", actor));
+                    Assert.Empty(browser.Cookie(TestBrowser.AccessCookie));
+                    Assert.Empty(browser.Cookie(TestBrowser.RefreshCookie));
+                }
+                else
+                {
+                    Assert.True(response.Headers.CacheControl?.NoStore);
+                    Assert.True(view.GetProperty("emailConfirmed").GetBoolean());
+                    var expires = view.GetProperty("accessExpiresAt").GetDateTimeOffset();
+                    Assert.InRange(expires - api.Clock.GetUtcNow(), TimeSpan.FromMinutes(4.5), TimeSpan.FromMinutes(5));
+                    Assert.NotEqual(previous, browser.Cookie(TestBrowser.RefreshCookie));
+                    Assert.NotEmpty(browser.Cookie(TestBrowser.AccessCookie));
+                    Assert.Equal(route.Path.EndsWith("/refresh") ? 2L : 1L, await api.Sql("""
+                        SELECT count(*) FROM iam.refresh_tokens t JOIN iam.user_sessions s ON s.id=t.session_id WHERE s.user_id=@user
+                        """, actor));
+                    var cookies = response.Headers.GetValues("Set-Cookie").ToArray();
+                    Assert.Contains(cookies, value => CookieFlags(value, TestBrowser.AccessCookie, "/", "lax"));
+                    Assert.Contains(cookies, value => CookieFlags(value, TestBrowser.RefreshCookie, "/api/v1/auth", "strict"));
+                }
+                break;
+            }
+            case "/auth/email-verification/send":
+            case "/auth/email-verification/confirm":
+            {
+                var user = await api.SeedUser("emailsetup", "WAREHOUSE_STAFF", confirmed: false);
+                using var browser = await env.Login("emailsetup");
+                const string email = "emailsetup@example.test";
+                var otp = ContractAssert.ExtractOtp(await api.Mail.WaitFor(email, "Mã xác thực email"));
+                if (route.Path.EndsWith("/send"))
+                {
+                    api.Clock.Advance(TimeSpan.FromSeconds(61));
+                    using var response = await env.Send(browser, route);
+                    await ContractAssert.Success(response, 204);
+                    await api.Mail.WaitFor(email, "Mã xác thực email", 2);
+                    Assert.Equal(2L, await api.Sql("SELECT count(*) FROM iam.email_otps WHERE user_id=@id AND purpose='VERIFY_EMAIL'", ("id", user)));
+                }
+                else
+                {
+                    using var response = await env.Send(browser, route, body: ContractEnvironment.Parse(new { otp = $" {otp} " }));
+                    await ContractAssert.Success(response, 204);
+                    Assert.Equal(true, await api.Sql("SELECT email_confirmed FROM iam.users WHERE id=@id", ("id", user)));
+                    Assert.Equal(0L, await api.Sql("SELECT count(*) FROM iam.email_otps WHERE user_id=@id AND invalidated_at IS NULL", ("id", user)));
+                }
+                break;
+            }
+            default:
+                await Recovery(env, route, anonymous);
+                break;
+        }
+    }
+
+    private static bool CookieFlags(string value, string name, string path, string sameSite)
+    {
+        var parts = value.Split(';', StringSplitOptions.TrimEntries);
+        return parts[0].StartsWith(name + "=", StringComparison.Ordinal) &&
+            new[] { "secure", "httponly", $"path={path}", $"samesite={sameSite}" }
+                .All(part => parts.Contains(part, StringComparer.OrdinalIgnoreCase));
+    }
+
+    private static async Task Recovery(ContractEnvironment env, ContractRoute route, TestBrowser browser)
+    {
+        const string email = "contractstaff@example.test";
+        var api = env.Identity;
+        using var request = await browser.Write(HttpMethod.Post, "/auth/forgot-password", new { email });
+        await ContractAssert.Success(request, 204);
+        var otp = ContractAssert.ExtractOtp(await api.Mail.WaitFor(email, "Mã đặt lại"));
+        Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.email_otps WHERE purpose='RESET_PASSWORD'"));
+        Assert.Equal(0L, await api.Sql("SELECT count(*) FROM iam.email_otps WHERE protected_code=@otp", ("otp", otp)));
+        if (route.Path == "/auth/forgot-password") return;
+
+        using var verification = await browser.Write(HttpMethod.Post, "/auth/forgot-password/verify-otp", new { email, otp });
+        var view = await ContractAssert.Success(verification, 200);
+        Assert.True(verification.Headers.CacheControl?.NoStore);
+        var resetToken = view.GetProperty("resetToken").GetString()!;
+        Assert.Matches("^[A-Fa-f0-9]{64}$", resetToken);
+        Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.password_reset_tokens WHERE user_id=@id AND octet_length(hash)=32", ("id", env.UserId)));
+        if (route.Path.EndsWith("/verify-otp")) return;
+
+        using var oldSession = await env.Login("contractstaff");
+        var body = ContractEnvironment.Parse(new { resetToken, newPassword = ContractAssert.NewPassword, confirmPassword = ContractAssert.NewPassword });
+        using var response = await env.Send(browser, route, body: body);
+        await ContractAssert.Success(response, 204);
+        Assert.Equal(0L, await api.Sql("SELECT count(*) FROM iam.password_reset_tokens WHERE invalidated_at IS NULL"));
+        Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.password_history WHERE user_id=@id", ("id", env.UserId)));
+        using var stale = await oldSession.Get("/profile");
+        await ContractAssert.Problem(stale, 401, "UNAUTHENTICATED", []);
+        using var active = await browser.Login("contractstaff", ContractAssert.NewPassword);
+        await ContractAssert.Success(active, 200);
+    }
+
+    private static void User(JsonElement view, Guid id, int version)
+    {
+        Assert.Equal(id, view.GetProperty("id").GetGuid());
+        Assert.Equal(version, view.GetProperty("version").GetInt32());
+        Assert.False(view.TryGetProperty("passwordHash", out _));
+        Assert.False(view.TryGetProperty("temporaryPassword", out _));
+    }
+}

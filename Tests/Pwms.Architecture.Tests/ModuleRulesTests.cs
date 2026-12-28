@@ -14,6 +14,7 @@ public sealed class ModuleRulesTests
         ["Domain"] = @"\.(Application|Infrastructure|Presentation)\b|Microsoft\.EntityFrameworkCore|Microsoft\.AspNetCore\.(Mvc|Http)|Pwms\.Persistence",
         ["Application"] = @"\.(Infrastructure|Presentation)\b|Microsoft\.EntityFrameworkCore|Microsoft\.AspNetCore\.(Mvc|Http)",
         ["Infrastructure"] = @"\.Presentation\b",
+        ["Presentation"] = @"\.Infrastructure\b",
     };
 
     [Fact]
@@ -40,6 +41,25 @@ public sealed class ModuleRulesTests
                 .Select(line => $"{string.Join('/', file.Parts)}: {line}"));
 
         Assert.Empty(violations);
+    }
+
+    [Theory]
+    [InlineData("Authentication")]
+    [InlineData("Audit")]
+    public void Each_use_case_keeps_its_handler_in_the_application_feature(string module)
+    {
+        var features = Directory.GetDirectories(Path.Combine(ModulesPath, module, "Application", "Features"));
+        Assert.NotEmpty(features);
+        foreach (var feature in features)
+        {
+            var name = Path.GetFileName(feature);
+            var expected = Path.Combine(feature, name + "Handler.cs");
+            Assert.True(File.Exists(expected), expected);
+            Assert.Contains($"class {name}Handler", File.ReadAllText(expected));
+        }
+
+        var implementationLayer = Path.Combine(ModulesPath, module, "Infrastructure");
+        Assert.Empty(Directory.GetFiles(implementationLayer, "*Handler.cs", SearchOption.AllDirectories));
     }
 
     [Theory]

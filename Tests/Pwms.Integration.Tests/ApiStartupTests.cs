@@ -15,7 +15,8 @@ public sealed class ApiStartupTests : IDisposable
     // Port 1 is never PostgreSQL, so these tests do not depend on a database.
     private HttpClient CreateClient(string environment) => _factory.WithWebHostBuilder(host => host
         .UseEnvironment(environment)
-        .UseSetting("ConnectionStrings:pwms", "Host=127.0.0.1;Port=1;Database=none;Username=none;Timeout=2"))
+        .UseSetting("ConnectionStrings:pwms", "Host=127.0.0.1;Port=1;Database=none;Username=none;Timeout=2")
+        .ConfigureAppConfiguration((_, config) => IdentityFixture.ConfigureTest(config, "Host=127.0.0.1;Port=1;Database=none;Username=none;Timeout=2")))
         .CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
 
     [Theory]
@@ -37,6 +38,16 @@ public sealed class ApiStartupTests : IDisposable
         var response = await CreateClient("Production").GetAsync(path);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task OpenApi_explains_that_logout_works_without_session_cookies()
+    {
+        using var client = CreateClient("Development");
+        var document = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json");
+        var action = document.GetProperty("paths").GetProperty("/api/v1/auth/logout").GetProperty("post");
+        Assert.Contains("thiếu cả hai cookie", action.GetProperty("description").GetString());
+        Assert.True(action.GetProperty("responses").TryGetProperty("204", out _));
     }
 
     [Fact]

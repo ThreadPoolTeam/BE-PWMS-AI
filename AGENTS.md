@@ -59,16 +59,18 @@ Báo đúng kết quả: test nào hỏng, bước nào chưa làm thì nói rõ
 
 ## Git
 
-- Tên nhánh, commit, PR viết bằng tiếng Anh.
+- Tên nhánh, commit, tên PR viết bằng tiếng Anh. Nội dung PR viết bằng tiếng Việt.
 - `dev`, `staging`, `main` bị khóa: không push thẳng, chỉ vào bằng PR.
 - Tạo nhánh `<type>/<short-description>` từ `dev`, rồi mở PR vào `dev`. Lên bản thì PR `dev` vào `staging`, rồi `staging` vào `main`, đều chọn **Create a merge commit** để các nhánh không lệch nhau.
 - Commit theo Conventional Commits: `<type>(<module>): <subject>`, dòng đầu tối đa 72 ký tự. Ví dụ `feat(placement): approve a placement plan`.
 - `type`: `feat`, `fix`, `docs`, `refactor`, `test`, `perf`, `build`, `ci`, `chore`.
 - Thay đổi làm hỏng nơi đang dùng thì thêm `!` sau type hoặc module, và ghi `BREAKING CHANGE:` trong nội dung commit.
 - Tên PR viết như dòng đầu của commit. Nội dung PR ghi: tóm tắt, mã yêu cầu liên quan nếu có, đã test thế nào. Mỗi PR một chủ đề.
-- Không force-push ba nhánh trên. Không dùng `--no-verify`.
-- Mỗi commit một thay đổi. Không ghi công cụ AI trong commit hay PR.
+- Cấm tuyệt đối, kể cả khi tài khoản đủ quyền: push thẳng, force-push hay xóa `dev`, `staging`, `main`; vượt hay tắt branch protection, ruleset; merge bằng quyền admin (`gh pr merge --admin`); bỏ qua hook hay CI (`--no-verify`, `[skip ci]`).
+- Push bị GitHub từ chối thì dừng và báo lại, không tìm đường khác. Thấy dòng `Bypassed rule violations` sau khi push nghĩa là vừa vượt quy tắc: báo nhóm ngay, không tự sửa bằng force-push.
+- Mỗi commit một thay đổi. Commit và push bằng chính tài khoản GitHub của người đang làm. Không ghi tên AI agent (Claude, Codex, Agy...) ở tác giả, `Co-authored-by`, nội dung commit, tên nhánh hay PR.
 - AI chỉ commit, push hoặc mở PR khi được yêu cầu, và không tự merge.
+- Tạo nhánh, commit, push, mở PR: làm theo skill `.agents/skills/git-workflow/SKILL.md`.
 
 ## Tài liệu
 
