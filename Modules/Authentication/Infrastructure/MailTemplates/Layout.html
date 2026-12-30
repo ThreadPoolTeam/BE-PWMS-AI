@@ -9,41 +9,45 @@
 <title>{{subject}}</title>
 <style>
 @media only screen and (max-width:600px) {
-  .gutter { padding-left:20px !important; padding-right:20px !important; }
+  .page { padding:12px 12px 28px !important; }
+  .brand { padding-left:24px !important; padding-right:24px !important; }
+  .gutter { padding-left:24px !important; padding-right:24px !important; }
   .title { font-size:23px !important; line-height:30px !important; }
-  .code { font-size:38px !important; line-height:46px !important; letter-spacing:7px !important; }
-  .btn { width:100% !important; }
+  .col { display:block !important; width:auto !important; padding:0 0 16px !important; }
+  .code { font-size:34px !important; line-height:44px !important; letter-spacing:7px !important; padding-left:7px !important; }
+}
+</style>
+<!-- Kept apart: a mail client that drops this block still keeps the layout rules above. -->
+<style>
+@keyframes curve { from { border-radius:24px 24px 0 0 / 24px 24px 0 0; } }
+@keyframes rise { from { opacity:0; transform:translateY(12px); } }
+@media (prefers-reduced-motion:no-preference) {
+  .brand { animation:curve 1.1s .15s cubic-bezier(.22,1,.36,1) both; }
+  .brand div, .body > tbody > tr > td, .foot { animation:rise .7s cubic-bezier(.22,1,.36,1) both; }
+  .brand div { animation-delay:.2s; }
+  .brand div + div { animation-delay:.3s; }
+  .body > tbody > tr > td { animation-delay:.4s; }
+  .body > tbody > tr:nth-child(2) > td { animation-delay:.48s; }
+  .body > tbody > tr:nth-child(3) > td { animation-delay:.58s; }
+  .body > tbody > tr:nth-child(n+4) > td { animation-delay:.68s; }
+  .foot { animation-delay:.85s; }
 }
 </style>
 </head>
-<body style="margin:0;padding:0;background-color:#ffffff;-webkit-text-size-adjust:100%;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#ffffff;">{{preheader}}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="background-color:#ffffff;">
-<tr><td class="gutter" align="center" bgcolor="#ffffff" style="background-color:#ffffff;padding:28px 24px 0;"><!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0">
-<tr><td><![endif]--><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;text-align:left;">
-<tr><td><table role="presentation" cellpadding="0" cellspacing="0" border="0">
-<tr>
-<td style="padding-right:10px;"><img src="cid:pwms-mark" width="34" height="34" alt="" style="display:block;border:0;"></td>
-<td style="font-family:Inter,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:21px;line-height:34px;font-weight:800;letter-spacing:-0.8px;color:#182033;">PWMS <span style="color:#df123b;">AI</span></td>
-</tr>
+<body style="margin:0;padding:0;background-color:#FBFBFB;-webkit-text-size-adjust:100%;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#FBFBFB;">{{preheader}}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FBFBFB" style="background-color:#FBFBFB;background-image:radial-gradient(circle,#D2D2DA 1.1px,transparent 1.5px);background-position:50% 0;background-size:24px 24px;">
+<tr><td class="page" align="center" style="padding:36px 24px 40px;"><!--[if mso]><table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:520px;background-color:#ffffff;border-radius:24px;box-shadow:0 0 0 1px #E8E8EB;overflow:hidden;text-align:left;">
+<tr><td class="brand" bgcolor="#C8102E" style="background-color:#C8102E;border-radius:24px 24px 100% 0 / 24px 24px 72px 0;padding:28px 36px 40px;font-family:'Be Vietnam Pro','Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#ffffff;"><div style="font-size:40px;line-height:44px;font-weight:700;letter-spacing:-2.4px;">2TY</div><div style="padding-top:4px;font-size:14px;line-height:22px;font-weight:500;">Quản lý kho cảng biển</div></td></tr>
+<tr><td class="gutter" style="padding:28px 36px 36px;"><table role="presentation" class="body" width="100%" cellpadding="0" cellspacing="0" border="0">
+{{content}}</table></td></tr>
+</table><!--[if mso]></td></tr></table><![endif]--><!--[if mso]><table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><table role="presentation" class="foot" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:520px;margin-top:12px;background-color:#ffffff;border-radius:24px;box-shadow:0 0 0 1px #E8E8EB;text-align:left;">
+<tr><td class="gutter" style="padding:28px 36px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td class="col" width="50%" valign="top" style="padding:0 16px 0 0;font-family:'Be Vietnam Pro','Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;font-weight:400;color:#55555E;"><div style="padding-bottom:6px;font-size:24px;line-height:28px;font-weight:700;letter-spacing:-1.4px;color:#17171A;">2TY</div>Phần mềm quản lý kho cho cảng biển, từ lúc báo hàng đến khi xuất kho</td>
+<td class="col" width="50%" valign="top" style="padding:0 0 0 16px;font-family:'Be Vietnam Pro','Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;font-weight:400;color:#55555E;"><div style="padding:4px 0 6px;font-size:14px;line-height:24px;font-weight:600;color:#17171A;">Cần giúp đỡ</div>Liên hệ quản trị viên hoặc người quản lý của bạn tại cảng</td></tr>
 </table></td></tr>
-</table><!--[if mso]></td></tr>
-</table><![endif]--></td></tr>
-<tr><td class="gutter" align="center" bgcolor="#ffffff" style="background-color:#ffffff;padding:32px 24px 44px;"><!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0">
-<tr><td><![endif]--><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;text-align:left;">
-<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">{{content}}
-</table></td></tr>
-</table><!--[if mso]></td></tr>
-</table><![endif]--></td></tr>
-<tr><td class="gutter" align="center" bgcolor="#f5f6fa" style="background-color:#f5f6fa;padding:28px 24px 32px;"><!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0">
-<tr><td><![endif]--><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;text-align:left;">
-<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-<tr><td style="padding:0 0 6px;font-family:Inter,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:22px;font-weight:700;color:#182033;">Cảng Quốc tế Nam Vân Phong</td></tr>
-<tr><td style="padding:0;font-family:Inter,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:21px;font-weight:400;color:#4c596f;">Cảng biển tổng hợp tại tỉnh Khánh Hòa, đi vào khai thác từ năm 2020 và tiếp nhận tàu đến 70.000 DWT. Cảng phục vụ khu công nghiệp Ninh Thủy và hàng hóa giữa Khánh Hòa với Tây Nguyên.</td></tr>
-<tr><td style="padding:14px 0 0;font-family:Inter,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:21px;font-weight:400;color:#5f6b80;">PWMS-AI là hệ thống quản lý kho của cảng. Thư này được gửi tự động, vui lòng không trả lời.</td></tr>
-</table></td></tr>
-</table><!--[if mso]></td></tr>
-</table><![endif]--></td></tr>
+<tr><td class="gutter" style="padding:24px 36px 28px;font-family:'Be Vietnam Pro','Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;font-weight:400;color:#55555E;"><strong style="font-weight:600;color:#17171A;">Cảng Quốc tế Nam Vân Phong</strong>, Khánh Hòa<br>Thư gửi tự động, vui lòng không trả lời</td></tr>
+</table><!--[if mso]></td></tr></table><![endif]--></td></tr>
 </table>
 </body>
 </html>

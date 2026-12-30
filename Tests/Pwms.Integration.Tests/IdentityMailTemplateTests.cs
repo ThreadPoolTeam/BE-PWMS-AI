@@ -8,13 +8,13 @@ public sealed class IdentityMailTemplateTests
     private const string Login = "https://pwms.example.test/login?a=1&b=2";
 
     [Fact]
-    public void Account_mail_shows_the_login_email_and_two_steps_to_set_a_password()
+    public void Account_mail_shows_the_login_email_and_a_link_to_set_a_password()
     {
         var html = IdentityMailTemplates.AccountCreated("Tiêu đề", "Nguyễn Minh Quân", "quan.nguyen@example.test", Login);
 
         Assert.Contains(">quan.nguyen@example.test<", html);
-        Assert.Contains("Nhập mật khẩu của riêng bạn.", html);
-        Assert.DoesNotContain(">3</td>", html);
+        Assert.Contains(">Đặt mật khẩu</a>", html);
+        Assert.Contains("72 giờ", html);
         Assert.DoesNotContain("Mật khẩu tạm", html);
         Assert.Contains("href=\"https://pwms.example.test/login?a=1&amp;b=2\"", html);
         AssertComplete(html);
@@ -60,17 +60,16 @@ public sealed class IdentityMailTemplateTests
     }
 
     [Fact]
-    public void Message_has_plain_text_html_and_an_inline_logo()
+    public void Message_has_plain_text_and_html_without_images()
     {
         var html = IdentityMailTemplates.VerifyEmail("Mã xác thực", "Quân", "048291", 10);
         using var message = IdentityMailSender.Compose(new IdentityMail("staff@example.test", "Mã xác thực", "Mã xác thực: 048291", html),
             "PWMS <pwms@example.test>");
 
         Assert.Equal("Mã xác thực: 048291", message.TextBody?.Trim());
-        Assert.Contains("cid:pwms-mark", message.HtmlBody);
-        var logo = Assert.Single(message.BodyParts.OfType<MimePart>(), part => part.ContentType.IsMimeType("image", "png"));
-        Assert.Equal("pwms-mark", logo.ContentId);
-        Assert.Equal(ContentDisposition.Inline, logo.ContentDisposition?.Disposition);
+        Assert.Contains("048291", message.HtmlBody);
+        Assert.DoesNotContain("<img", message.HtmlBody);
+        Assert.All(message.BodyParts, part => Assert.True(part.ContentType.IsMimeType("text", "*")));
         Assert.Empty(message.Attachments);
     }
 
