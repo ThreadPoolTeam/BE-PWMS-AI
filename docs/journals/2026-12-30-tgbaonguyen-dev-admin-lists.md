@@ -2,7 +2,7 @@
 
 - **Người làm:** tgbaonguyen-dev
 - **Module:** Authentication, Audit
-- **PR:** chưa mở
+- **PR:** #5
 
 ## Đã làm
 
