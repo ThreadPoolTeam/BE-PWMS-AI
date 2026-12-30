@@ -25,6 +25,8 @@ internal static class IdentityEndpointPolicyMatrix
         DELETE profile/sessions/{id} SignedIn
         GET users USER_MANAGE
         POST users USER_MANAGE
+        GET users/summary USER_MANAGE
+        GET users/departments USER_MANAGE
         GET users/{id} USER_MANAGE
         PUT users/{id} USER_MANAGE
         PUT users/{id}/roles USER_MANAGE
@@ -52,6 +54,7 @@ internal static class IdentityEndpointPolicyMatrix
         GET audit-events AUDIT_VIEW
         GET audit-events/{id} AUDIT_VIEW
         GET audit-events/summary AUDIT_VIEW
+        GET audit-events/daily AUDIT_VIEW
         GET audit-events/export AUDIT_VIEW
         """.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries))

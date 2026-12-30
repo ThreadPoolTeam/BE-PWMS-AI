@@ -19,7 +19,7 @@ public sealed class RolesController : IdentityController
     [Authorize(Policy = Access.ReadRoles)]
     [ProducesResponseType<PageResult<RoleView>>(200)]
     public Task<PageResult<RoleView>> List([FromQuery] RoleFilter filter, [FromServices] IListRoles handler, CancellationToken ct) =>
-        handler.Execute(filter, ct);
+        handler.Execute(filter, Actor, ct);
 
     [HttpPost("roles")]
     [Authorize(Policy = Access.RoleManage)]

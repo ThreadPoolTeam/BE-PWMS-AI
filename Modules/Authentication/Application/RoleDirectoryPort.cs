@@ -5,7 +5,7 @@ namespace Authentication.Application;
 
 internal interface IRoleDirectory
 {
-    Task<PageResult<RoleView>> Search(RoleFilter filter, CancellationToken ct);
+    Task<PageResult<RoleView>> Search(RoleFilter filter, bool withMembers, CancellationToken ct);
     Task<RoleView> Get(Guid id, CancellationToken ct);
     Task<Role?> Find(Guid id, CancellationToken ct);
     Task<PermissionView[]> ListPermissions(CancellationToken ct);

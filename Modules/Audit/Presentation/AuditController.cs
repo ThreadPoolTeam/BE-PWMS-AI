@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Claims;
 using Audit.Abstractions;
 using Audit.Application;
+using Audit.Application.Features.CountAuditDays;
 using Audit.Application.Features.ExportAuditEvents;
 using Audit.Application.Features.GetAuditEvent;
 using Audit.Application.Features.ListAuditEvents;
@@ -36,6 +37,11 @@ public sealed class AuditController : ControllerBase
     [ProducesResponseType<AuditSummary>(200)]
     public Task<AuditSummary> Summary([FromQuery] DateOnly? day, [FromServices] ISummarizeAuditEvents handler,
         CancellationToken ct) => handler.Execute(day, ct);
+
+    [HttpGet("daily")]
+    [ProducesResponseType<AuditDay[]>(200)]
+    public Task<AuditDay[]> Daily([FromQuery] AuditDaysQuery query, [FromServices] ICountAuditDays handler,
+        CancellationToken ct) => handler.Execute(query, ct);
 
     [HttpGet("export")]
     [Produces("text/csv")]

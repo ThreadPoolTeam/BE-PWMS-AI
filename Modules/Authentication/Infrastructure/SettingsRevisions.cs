@@ -1,8 +1,10 @@
+using System.Text.RegularExpressions;
 using Authentication.Application;
 using Authentication.Application.Features.ListSecurityRevisions;
 using Authentication.Domain;
 using Authentication.Infrastructure.Configurations;
 using Microsoft.EntityFrameworkCore;
+using Pwms.Persistence;
 
 namespace Authentication.Infrastructure;
 
@@ -20,13 +22,14 @@ internal sealed class SettingsRevisions(IdentityDbContext db, IdentityQueries ac
         var query = Records;
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
-            var search = accounts.NormalizeName(filter.Search);
-            query = query.Where(s => s.Reason.ToUpper().Contains(search));
+            var pattern = SearchPattern.IgnoringAccents(filter.Search);
+            query = query.Where(s => Regex.IsMatch(s.Reason, pattern, RegexOptions.IgnoreCase));
         }
 
         if (filter.From?.ToUniversalTime() is { } from) query = query.Where(s => s.ChangedAt >= from);
         if (filter.To?.ToUniversalTime() is { } to) query = query.Where(s => s.ChangedAt <= to);
-        var items = await query.OrderByDescending(s => s.Version)
+        var newestFirst = SortRequest.Parse(filter.Sort) is { Field: null } or { Descending: true };
+        var items = await query.OrderBy(s => s.Version, newestFirst)
             .Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize).ToArrayAsync(ct);
         return (items, await query.CountAsync(ct));
     }
