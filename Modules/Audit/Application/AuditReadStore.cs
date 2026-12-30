@@ -26,8 +26,9 @@ internal sealed record AuditActionCount(string Action, bool Succeeded, int Count
 
 internal interface IAuditReadStore
 {
-    Task<AuditPage> List(AuditWindow filter, int page, int pageSize, CancellationToken ct);
+    Task<AuditPage> List(AuditWindow filter, bool newestFirst, int page, int pageSize, CancellationToken ct);
     Task<AuditDetailsRow?> Get(Guid id, CancellationToken ct);
     Task<(AuditActionCount[] Counts, int Users)> CountDay(DateTimeOffset from, DateTimeOffset until, CancellationToken ct);
+    Task<AuditDay[]> CountByDay(DateTimeOffset from, DateTimeOffset until, TimeSpan offset, CancellationToken ct);
     Task<AuditEventView[]> ForExport(AuditWindow filter, int limit, CancellationToken ct);
 }

@@ -32,6 +32,7 @@ using Authentication.Application.Features.GetAvatar;
 using Authentication.Application.Features.UpdateAvatar;
 using Authentication.Application.Features.DeleteAvatar;
 using Authentication.Application.Features.ListUsers;
+using Authentication.Application.Features.SummarizeUsers;
 using Authentication.Application.Features.GetUser;
 using Authentication.Application.Features.CreateUser;
 using Authentication.Application.Features.UpdateUser;
@@ -120,6 +121,7 @@ public static class AuthenticationModule
         services.AddScoped<IEmailChangeNotice, EmailChangeNotice>();
         services.AddScoped<UserAccountChanges>();
         services.AddScoped<IListUsers, ListUsersHandler>();
+        services.AddScoped<ISummarizeUsers, SummarizeUsersHandler>();
         services.AddScoped<IGetUser, GetUserHandler>();
         services.AddScoped<ICreateUser, CreateUserHandler>();
         services.AddScoped<IUpdateUser, UpdateUserHandler>();

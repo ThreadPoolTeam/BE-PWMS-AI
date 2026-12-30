@@ -80,6 +80,10 @@ internal static partial class SuccessCases
                 Assert.Equal(today, view.GetProperty("day").GetString());
                 Assert.Equal(1, view.GetProperty("countsByAction").GetProperty("CONTRACT_CHECK").GetInt32());
                 break;
+            case ("GET", "/audit-events/daily"):
+                Assert.Equal(7, view.GetArrayLength());
+                Assert.True(view[6].GetProperty("total").GetInt32() > 0);
+                break;
             case ("GET", "/security-settings/revisions"):
                 ContractAssert.Page(view);
                 Assert.Equal(1, Assert.Single(view.GetProperty("items").EnumerateArray()).GetProperty("version").GetInt32());

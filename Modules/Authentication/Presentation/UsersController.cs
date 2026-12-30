@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Authentication.Application.Features.ListUsers;
+using Authentication.Application.Features.SummarizeUsers;
 using Authentication.Application.Features.GetUser;
 using Authentication.Application.Features.CreateUser;
 using Authentication.Application.Features.UpdateUser;
@@ -28,6 +29,12 @@ public sealed class UsersController : IdentityController
     [ProducesResponseType<PageResult<UserView>>(200)]
     public Task<PageResult<UserView>> List([FromQuery] UserFilter filter, [FromServices] IListUsers handler, CancellationToken ct) =>
         handler.Execute(filter, ct);
+
+    [HttpGet("summary")]
+    [Authorize(Policy = Access.UserManage)]
+    [ProducesResponseType<UserSummary>(200)]
+    public Task<UserSummary> Summary([FromQuery] UserSummaryFilter filter, [FromServices] ISummarizeUsers handler,
+        CancellationToken ct) => handler.Execute(filter, ct);
 
     [HttpPost]
     [Authorize(Policy = Access.UserManage)]

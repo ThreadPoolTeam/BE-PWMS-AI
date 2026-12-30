@@ -12,10 +12,11 @@ internal sealed class AuditQueries(AuditDbContext db) : IAuditReadStore
         new(e.Id, e.OccurredAt, e.ActorId, e.ActorName, e.Action, e.TargetType, e.TargetId,
             e.Succeeded, e.Ip, e.Reason, e.TraceId);
 
-    public async Task<AuditPage> List(AuditWindow filter, int page, int pageSize, CancellationToken ct)
+    public async Task<AuditPage> List(AuditWindow filter, bool newestFirst, int page, int pageSize, CancellationToken ct)
     {
         var query = Filter(filter);
-        var items = await query.Skip((page - 1) * pageSize).Take(pageSize).Select(View).ToArrayAsync(ct);
+        var sorted = newestFirst ? NewestFirst(query) : query.OrderBy(e => e.OccurredAt).ThenBy(e => e.Id);
+        var items = await sorted.Skip((page - 1) * pageSize).Take(pageSize).Select(View).ToArrayAsync(ct);
         return new AuditPage(items, await query.CountAsync(ct), page, pageSize);
     }
 
@@ -36,10 +37,19 @@ internal sealed class AuditQueries(AuditDbContext db) : IAuditReadStore
         return (counts, users);
     }
 
-    public Task<AuditEventView[]> ForExport(AuditWindow filter, int limit, CancellationToken ct) =>
-        Filter(filter).Take(limit).Select(View).ToArrayAsync(ct);
+    public Task<AuditDay[]> CountByDay(DateTimeOffset from, DateTimeOffset until, TimeSpan offset, CancellationToken ct) =>
+        db.Events.AsNoTracking().Where(e => e.OccurredAt >= from && e.OccurredAt < until)
+            .Select(e => new { Day = DateOnly.FromDateTime(e.OccurredAt.UtcDateTime + offset), e.Succeeded,
+                IsLogin = e.Action == "LOGIN" })
+            .GroupBy(e => e.Day)
+            .Select(g => new AuditDay(g.Key, g.Count(), g.Count(e => !e.Succeeded),
+                g.Count(e => e.IsLogin && e.Succeeded), g.Count(e => e.IsLogin && !e.Succeeded)))
+            .ToArrayAsync(ct);
 
-    private IOrderedQueryable<AuditEvent> Filter(AuditWindow filter)
+    public Task<AuditEventView[]> ForExport(AuditWindow filter, int limit, CancellationToken ct) =>
+        NewestFirst(Filter(filter)).Take(limit).Select(View).ToArrayAsync(ct);
+
+    private IQueryable<AuditEvent> Filter(AuditWindow filter)
     {
         var query = db.Events.AsNoTracking().Where(e => e.OccurredAt >= filter.From && e.OccurredAt <= filter.To);
         if (filter.ActorId is { } user) query = query.Where(e => e.ActorId == user);
@@ -47,6 +57,9 @@ internal sealed class AuditQueries(AuditDbContext db) : IAuditReadStore
         if (filter.Succeeded is { } succeeded) query = query.Where(e => e.Succeeded == succeeded);
         if (filter.TargetType is { } type) query = query.Where(e => e.TargetType == type);
         if (filter.Action is { } action) query = query.Where(e => e.Action == action);
-        return query.OrderByDescending(e => e.OccurredAt).ThenByDescending(e => e.Id);
+        return query;
     }
+
+    private static IOrderedQueryable<AuditEvent> NewestFirst(IQueryable<AuditEvent> query) =>
+        query.OrderByDescending(e => e.OccurredAt).ThenByDescending(e => e.Id);
 }

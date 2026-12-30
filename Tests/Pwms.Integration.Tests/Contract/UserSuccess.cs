@@ -64,6 +64,9 @@ internal static partial class SuccessCases
                 ContractAssert.Page(view);
                 Assert.Contains(view.GetProperty("items").EnumerateArray(), row => row.GetProperty("id").GetGuid() == env.UserId);
                 break;
+            case ("GET", "/users/summary"):
+                Assert.Equal(await api.Sql("SELECT count(*) FROM iam.users"), (long)view.GetProperty("total").GetInt32());
+                break;
             case ("POST", "/users"):
                 var created = view.GetProperty("id").GetGuid();
                 Assert.Equal($"/api/v1/users/{created}", response.Headers.Location?.AbsolutePath);

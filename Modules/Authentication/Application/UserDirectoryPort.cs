@@ -1,4 +1,5 @@
 using Authentication.Application.Features.ListUsers;
+using Authentication.Application.Features.SummarizeUsers;
 using Authentication.Domain;
 
 namespace Authentication.Application;
@@ -7,6 +8,7 @@ internal interface IUserDirectory
 {
     Task<UserView> Get(Guid id, CancellationToken ct);
     Task<PageResult<UserView>> Search(UserFilter filter, CancellationToken ct);
+    Task<UserSummary> Summarize(UserSummaryFilter filter, CancellationToken ct);
     User New(string email, string employeeCode, string fullName, string department,
         string? phoneNumber, bool isActive, DateTimeOffset now);
     Task CheckDuplicateIdentifiers(User user, CancellationToken ct);

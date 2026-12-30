@@ -8,7 +8,7 @@ public record AuditFilter(DateTimeOffset? From = null, DateTimeOffset? To = null
 
 public sealed record AuditListQuery(DateTimeOffset? From = null, DateTimeOffset? To = null, Guid? ActorId = null,
     string? TargetType = null, Guid? TargetId = null, string? Action = null, bool? Succeeded = null,
-    int Page = 1, int PageSize = 25) : AuditFilter(From, To, ActorId, TargetType, TargetId, Action, Succeeded);
+    string? Sort = null, int Page = 1, int PageSize = 25) : AuditFilter(From, To, ActorId, TargetType, TargetId, Action, Succeeded);
 
 
 
@@ -22,6 +22,8 @@ public sealed record AuditPage(AuditEventView[] Items, int TotalCount, int Page,
 
 public sealed record AuditSummary(DateOnly Day, int SuccessfulLogins, int UsersLoggedIn, int FailedLogins,
     Dictionary<string, int> CountsByAction);
+
+public sealed record AuditDay(DateOnly Day, int Total, int Failed, int SuccessfulLogins, int FailedLogins);
 
 public static class AuditCodes
 {
@@ -45,6 +47,7 @@ internal sealed class AuditListQueryValidator : AuditFilterValidator<AuditListQu
 {
     public AuditListQueryValidator()
     {
+        RuleFor(q => q.Sort).SortedBy("occurredAt");
         RuleFor(q => q.Page).PageNumber();
         RuleFor(q => q.PageSize).PageSize();
     }

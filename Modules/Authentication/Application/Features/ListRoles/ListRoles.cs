@@ -3,7 +3,7 @@ using FluentValidation;
 namespace Authentication.Application.Features.ListRoles;
 
 public sealed record RoleFilter(string? Search = null, bool? IsActive = null, bool? IsSystem = null,
-    int Page = 1, int PageSize = 25);
+    string? Sort = null, int Page = 1, int PageSize = 25);
 
 public interface IListRoles
 {
@@ -15,6 +15,7 @@ internal sealed class ListRolesValidator : AbstractValidator<RoleFilter>
     public ListRolesValidator()
     {
         RuleFor(r => r.Search).Text(100, required: false);
+        RuleFor(r => r.Sort).SortedBy("code", "name", "memberCount");
         RuleFor(r => r.Page).PageNumber();
         RuleFor(r => r.PageSize).PageSize();
     }

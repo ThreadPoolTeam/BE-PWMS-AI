@@ -79,6 +79,10 @@ public sealed class IdentityListFilterTests(PostgresFixture postgres) : IClassFi
         var tomorrow = Moment(DateTimeOffset.Now.AddDays(1));
 
         Assert.Equal(2, Version(await Items(browser, route + "?search=" + Uri.EscapeDataString("SIẾT"))));
+        Assert.Equal(2, Version(await Items(browser, route + "?search=siet")));
+        Assert.Equal(2, (await TestBrowser.Json(await browser.Get(route))).GetProperty("items")[0].GetProperty("version").GetInt32());
+        Assert.Equal(1, (await TestBrowser.Json(await browser.Get(route + "?sort=version"))).GetProperty("items")[0]
+            .GetProperty("version").GetInt32());
         Assert.Equal(2, Version(await Items(browser, route + "?from=" + tomorrow)));
         Assert.Equal(1, Version(await Items(browser, route + "?to=" + tomorrow)));
 
