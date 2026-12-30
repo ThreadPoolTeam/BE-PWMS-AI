@@ -5,6 +5,7 @@ using BuildingBlocks.Security;
 using Authentication.Application;
 using Authentication.Application.Features.ForgotPassword;
 using Authentication.Application.Features.GetAntiforgery;
+using Authentication.Application.Features.GetPasswordPolicy;
 using Authentication.Application.Features.CreateAdmin;
 using Authentication.Application.Features.Login;
 using Authentication.Application.Features.Logout;
@@ -102,6 +103,7 @@ public static class AuthenticationModule
         services.AddHttpContextAccessor();
         services.AddScoped<IAntiforgeryRequestToken, AntiforgeryRequestToken>();
         services.AddScoped<IGetAntiforgery, GetAntiforgeryHandler>();
+        services.AddScoped<IGetPasswordPolicy, GetPasswordPolicyHandler>();
         services.AddScoped<ILogin, LoginHandler>();
         services.AddScoped<IRefreshSession, RefreshSessionHandler>();
         services.AddScoped<ILogout, LogoutHandler>();

@@ -22,6 +22,9 @@ public sealed class IdentityAuditSettingsTests(PostgresFixture postgres) : IClas
         await TestBrowser.Code(await browser.Write(HttpMethod.Put, "/security-settings", invalid), 422, "VALIDATION_FAILED");
         var update = new { version, value = Policy(12), reason = "Tăng độ dài mật khẩu" };
         Assert.Equal(HttpStatusCode.OK, (await browser.Write(HttpMethod.Put, "/security-settings", update)).StatusCode);
+        using var anonymous = api.Browser();
+        var policy = await TestBrowser.Json(await anonymous.Get("/auth/password-policy"));
+        Assert.Equal(12, policy.GetProperty("minLength").GetInt32());
         await TestBrowser.Code(await browser.Write(HttpMethod.Put, "/security-settings", update), 409, "VERSION_CONFLICT");
         var restored = await browser.Write(HttpMethod.Post, "/security-settings/revisions/1/restore",
             new { version = 2, reason = "Khôi phục cấu hình" });

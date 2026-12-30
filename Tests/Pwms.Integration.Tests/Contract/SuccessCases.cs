@@ -31,6 +31,15 @@ internal static partial class SuccessCases
                     value.Contains("httponly", StringComparison.OrdinalIgnoreCase));
                 break;
             }
+            case "/auth/password-policy":
+            {
+                using var response = await env.Send(anonymous, route);
+                var view = await ContractAssert.Success(response, 200);
+                // Nothing else of the security settings may leave without a login.
+                Assert.Equal(["minLength"], view.EnumerateObject().Select(field => field.Name));
+                Assert.Equal(10, view.GetProperty("minLength").GetInt32());
+                break;
+            }
             case "/auth/login":
             case "/auth/refresh":
             case "/auth/logout":

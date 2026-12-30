@@ -13,6 +13,7 @@
 - Lọc được nhiều giá trị một lần: `roleId`, `departments`, `permissionId`, `actorId`, `action`, `targetType`. Giá trị chứa ký tự điều khiển thì báo 422.
 - `GET /users/departments` trả các bộ phận đang có và số người, để làm danh sách chọn.
 - `GET /audit-events/daily` trả số sự kiện từng ngày theo giờ Việt Nam, bỏ trống là 7 ngày gần nhất.
+- `GET /auth/password-policy` trả độ dài mật khẩu tối thiểu, không cần đăng nhập.
 
 ## Đã chốt
 

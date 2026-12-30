@@ -27,6 +27,7 @@ internal static class ContractRoutes
     public static readonly ContractRoute[] All =
     [
         new("GET", "/auth/antiforgery", Public, 200, Unverified: true),
+        new("GET", "/auth/password-policy", Public, 200, Unverified: true),
         new("POST", "/auth/login", Public, 200, Json, true),
         new("POST", "/auth/refresh", Cookie, 200, Unverified: true),
         new("POST", "/auth/logout", Cookie, 204, Unverified: true),
