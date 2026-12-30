@@ -3,6 +3,7 @@ using Audit.Application;
 using Authentication.Application;
 using Authentication.Domain;
 using BuildingBlocks.Web;
+using Pwms.Persistence;
 
 namespace Pwms.Integration.Tests;
 
@@ -20,6 +21,17 @@ public sealed class IdentityRulesUnitTests
     [InlineData("anh1234567", "anh", true)]
     public void Password_policy_checks_composition_and_the_mailbox_name(string password, string mailbox, bool expected) =>
         Assert.Equal(expected, Policy.AcceptsPassword(password, mailbox + "@example.test"));
+
+    [Theory]
+    [InlineData("😀.", @"😀\.")]
+    [InlineData("𠮷野家", "𠮷野家")]
+    [InlineData("が", "が")]
+    [InlineData("한국어", "한국어")]
+    [InlineData("ที่", "ที่")]
+    [InlineData("Đ", "[dđDĐ]")]
+    [InlineData("y\u0301", "[yỳýỷỹỵYỲÝỶỸỴ]")]
+    public void Search_pattern_changes_only_vietnamese_letters_and_ascii_symbols(string search, string pattern) =>
+        Assert.Equal(pattern, SearchPattern.IgnoringAccents(search));
 
     [Fact]
     public void Lockout_counts_only_the_rolling_window()

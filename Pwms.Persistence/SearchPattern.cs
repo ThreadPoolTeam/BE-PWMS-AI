@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 
 namespace Pwms.Persistence;
@@ -23,13 +22,13 @@ public static class SearchPattern
     public static string IgnoringAccents(string text)
     {
         var pattern = new StringBuilder();
-        foreach (var character in text.Trim().Normalize(NormalizationForm.FormD))
+        foreach (var rune in text.Trim().Normalize(NormalizationForm.FormC).EnumerateRunes())
         {
-            if (CharUnicodeInfo.GetUnicodeCategory(character) == UnicodeCategory.NonSpacingMark) continue;
-            var letter = char.ToLowerInvariant(character) is 'đ' ? 'd' : char.ToLowerInvariant(character);
-            if (Letters.TryGetValue(letter, out var forms)) pattern.Append('[').Append(forms).Append(']');
-            else if (char.IsLetterOrDigit(character) || character == ' ') pattern.Append(character);
-            else pattern.Append('\\').Append(character);
+            // Only Vietnamese letters lose their marks: elsewhere a mark can make another letter, as in か and が.
+            var letter = char.ToLowerInvariant(rune.ToString().Normalize(NormalizationForm.FormD)[0]);
+            if (Letters.TryGetValue(letter is 'đ' ? 'd' : letter, out var forms)) pattern.Append('[').Append(forms).Append(']');
+            else if (rune.IsAscii && !Rune.IsLetterOrDigit(rune) && rune.Value != ' ') pattern.Append('\\').Append(rune.ToString());
+            else pattern.Append(rune.ToString());
         }
 
         return pattern.ToString();
