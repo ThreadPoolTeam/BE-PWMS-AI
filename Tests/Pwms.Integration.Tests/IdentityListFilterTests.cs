@@ -52,6 +52,10 @@ public sealed class IdentityListFilterTests(PostgresFixture postgres) : IClassFi
         Assert.DoesNotContain("WAREHOUSE_STAFF", await Names(browser, $"/roles?permissionId={permission}", "code"));
         await TestBrowser.Code(await browser.Get("/users?" + string.Concat(Enumerable.Repeat($"roleId={staff}&", 101))),
             422, "VALIDATION_FAILED");
+        // PostgreSQL cannot store this character.
+        await TestBrowser.Code(await browser.Get("/users?departments=%00"), 422, "VALIDATION_FAILED");
+        await TestBrowser.Code(await browser.Get("/users/summary?departments=%00"), 422, "VALIDATION_FAILED");
+        Assert.Empty(await Names(browser, "/users?departments=" + Uri.EscapeDataString("😀")));
 
         async Task<object?> RoleId(string code) => await api.Sql("SELECT id FROM iam.roles WHERE code=@code", ("code", code));
     }

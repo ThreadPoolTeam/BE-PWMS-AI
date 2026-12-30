@@ -40,7 +40,8 @@ public static partial class RequestRules
 
     /// <summary>Values of one filter condition, where any of them may match.</summary>
     public static IRuleBuilderOptions<T, TValue[]?> Choices<T, TValue>(this IRuleBuilder<T, TValue[]?> rule) =>
-        rule.Must(values => values is null || values.Length <= MaxChoices).WithMessage("Danh sách lựa chọn không hợp lệ");
+        rule.Must(values => values is null || values.Length <= MaxChoices &&
+            !values.OfType<string>().Any(text => text.Any(char.IsControl))).WithMessage("Danh sách lựa chọn không hợp lệ");
 
     public static IRuleBuilderOptions<T, string> Password<T>(this IRuleBuilder<T, string> rule) =>
         rule.Must(value => value is { Length: > 0 and <= 128 })
