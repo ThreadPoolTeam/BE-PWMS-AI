@@ -70,7 +70,7 @@ Người có quyền Admin cài đặt một lần **trước khi merge** phần
    DATABASE_URL='<chuỗi kết nối>' bash scripts/apply-schema.sh --baseline <các file đã chạy>
    ```
 2. Trong Settings > Environments, tạo `neon-production` và `neon-production-destructive`. Cả hai chỉ cho nhánh `dev` dùng và có secret `DATABASE_URL` là chuỗi trên. Riêng `neon-production-destructive` bật **Required reviewers**.
-3. Tạo nhãn `sql-fix`. Trong ruleset của `dev`, thêm check bắt buộc `sql-files` cạnh `check`, giữ **Require branches to be up to date before merging**.
+3. Tạo nhãn `sql-fix`. Sau khi merge, tạo ruleset riêng cho `dev` với check bắt buộc `sql-files`. Không thêm vào ruleset chung của `main`, `staging` và `dev`, vì check này chỉ chạy cho PR vào `dev`, PR lên `staging` sẽ không merge được.
 
 CI không cập nhật nhánh `dev-<tên>`. `neon branches reset dev-<tên> --parent` làm mới nhánh từ `production` và **xóa dữ liệu riêng** trên nhánh đó.
 
