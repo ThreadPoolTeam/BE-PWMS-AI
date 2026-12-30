@@ -33,7 +33,12 @@ Chọn một trong hai lệnh `run`, không chạy cùng lúc vì trùng port.
 | https://localhost:17080 | Aspire dashboard, mở bằng link `login?t=...` in ra terminal |
 
 ## Nối PostgreSQL
-API vẫn khởi động khi chưa có database, chỉ `/health/ready` báo 503. Khi cần database, tạo database `pwms` rồi đặt mật khẩu bằng user-secrets (dùng chung cho cả hai cách chạy):
+Khi dev, mặc định dùng PostgreSQL trong Docker, chỉ dùng Neon khi cần. Quy tắc ở `docs/systemmd/database.md`. Lệnh sau tạo sẵn database `pwms`, lần sau chỉ cần `docker start pwms-postgres`:
+```powershell
+docker run -d --name pwms-postgres -e POSTGRES_DB=pwms -e POSTGRES_PASSWORD=<mật khẩu> -p 127.0.0.1:5432:5432 -v pwms-postgres-data:/var/lib/postgresql postgres:18
+```
+
+API vẫn khởi động khi chưa có database, chỉ `/health/ready` báo 503. Khi cần database, tạo database `pwms` (lệnh Docker trên đã tạo sẵn) rồi đặt mật khẩu bằng user-secrets (dùng chung cho cả hai cách chạy):
 ```bash
 dotnet user-secrets set "ConnectionStrings:pwms" "Host=localhost;Port=5432;Database=pwms;Username=postgres;Password=<mật khẩu>" --project Pwms.Api
 ```
@@ -53,6 +58,21 @@ Get-ChildItem docs/database-schema -Recurse -Filter *.sql |
 ```
 
 Khi triển khai, dùng tài khoản tạo schema riêng. Tài khoản API chỉ cần quyền làm việc với dữ liệu, gồm `INSERT` và `SELECT` trên hai bảng chỉ ghi thêm là nhật ký và lịch sử cấu hình.
+
+### Cập nhật Neon `production` bằng CI
+
+Khi một PR được merge vào `dev` và test qua, CI chạy `scripts/apply-schema.sh` lên nhánh Neon `production`. Script chỉ chạy file SQL chưa có trong bảng `public.schema_history`, bảng trước, dữ liệu mẫu sau. Một file lỗi thì hoàn tác tất cả. File có `DROP`, `TRUNCATE` hoặc `DELETE FROM` phải chờ người duyệt.
+
+Người có quyền Admin cài đặt một lần **trước khi merge** phần CI này:
+
+1. Ghi nhận các file đã chạy tay trên `production`, dùng chuỗi kết nối trực tiếp (không có `-pooler`):
+   ```bash
+   DATABASE_URL='<chuỗi kết nối>' bash scripts/apply-schema.sh --baseline <các file đã chạy>
+   ```
+2. Trong Settings > Environments, tạo `neon-production` và `neon-production-destructive`. Cả hai chỉ cho nhánh `dev` dùng và có secret `DATABASE_URL` là chuỗi trên. Riêng `neon-production-destructive` bật **Required reviewers**.
+3. Tạo nhãn `sql-fix`. Trong ruleset của `dev`, thêm check bắt buộc `sql-files` cạnh `check`, giữ **Require branches to be up to date before merging**.
+
+CI không cập nhật nhánh `dev-<tên>`. `neon branches reset dev-<tên> --parent` làm mới nhánh từ `production` và **xóa dữ liệu riêng** trên nhánh đó.
 
 ### Tạo quản trị viên đầu tiên
 

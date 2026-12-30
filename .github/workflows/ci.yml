@@ -22,3 +22,39 @@ jobs:
       - run: dotnet restore Pwms.slnx
       - run: dotnet build Pwms.slnx --no-restore --configuration Release
       - run: dotnet test Pwms.slnx --no-build --configuration Release
+
+  # Updates the Neon branch "production". Pull requests never reach these jobs or their secret.
+  apply-schema:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: neon-production
+    concurrency: neon-production
+    outputs:
+      needs_approval: ${{ steps.apply.outputs.needs_approval }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: apply
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: bash scripts/apply-schema.sh
+
+  # SQL that may lose data waits for the reviewers of this environment.
+  apply-destructive-schema:
+    needs: apply-schema
+    if: needs.apply-schema.outputs.needs_approval == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: neon-production-destructive
+    concurrency: neon-production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ALLOW_DESTRUCTIVE: 'true'
+        run: bash scripts/apply-schema.sh

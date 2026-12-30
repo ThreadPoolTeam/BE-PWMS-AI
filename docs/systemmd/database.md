@@ -16,10 +16,26 @@ PostgreSQL 18, **DB First**: file SQL trong repo quyết định cấu trúc b�
 3. Sửa entity và mapping cho khớp. Viết tay, hoặc tham khảo kết quả `dotnet ef dbcontext scaffold`.
 4. Commit SQL và code cùng nhau.
 
-- File SQL đã lên `dev` thì không sửa. Sai thì tạo file mới.
+- File SQL đã lên `dev` thì không sửa. Sai thì tạo file mới. Ngoại lệ duy nhất: file làm CI lỗi nên chưa vào được `production` thì sửa bằng PR gắn nhãn `sql-fix`.
+- Trước khi review, merge `dev` mới nhất vào nhánh của mình. File SQL dùng bảng của PR vừa merge thì tên phải có thời gian muộn hơn.
+- Không viết `BEGIN;`, `COMMIT;`, `ROLLBACK;` trong file SQL. CI chạy tất cả file mới trong một transaction.
 - Chạy tất cả file theo thứ tự tên trên database trống phải ra đúng cấu trúc hiện tại.
 - Không dùng `dotnet ef migrations`, `MigrateAsync` hay `EnsureCreated`. API không tự đổi cấu trúc database.
 - SQL xóa cột, xóa bảng hoặc làm mất dữ liệu phải được duyệt trước.
+
+## Dữ liệu mẫu
+
+- Dữ liệu hệ thống bắt buộc phải có, như vai trò và quyền, nằm trong `docs/database-schema/`.
+- Dữ liệu mẫu để thử nằm trong `docs/database-seed/<schema>/<yyyymmddhhmm>_<tên>.sql`. CI nạp sau khi tạo bảng, test không dùng.
+- Seed dùng khóa cố định và `ON CONFLICT DO NOTHING`. Không ghi mật khẩu, kể cả đã băm, hay thông tin người thật. Repo công khai.
+- Dữ liệu nhập tay trên nhánh Neon của mình không tự sang `production`.
+
+## Database khi dev
+
+- Mặc định dùng PostgreSQL 18 trong Docker trên máy mình. Chỉ dùng Neon khi cần: thử chung với người khác, demo, hoặc kiểm tra file SQL trên Neon trước khi mở PR.
+- Cả nhóm dùng chung giờ chạy miễn phí của Neon. Backend đang chạy thì Neon không tự ngủ, nên dùng xong phải tắt backend và đặt `ConnectionStrings:pwms` về Docker theo `README.md`.
+- Trên Neon, mỗi người dùng nhánh riêng `dev-<tên>`. Không nối backend dev vào `production`.
+- Chỉ CI được chạy file SQL trên `production`, sau khi PR merge vào `dev`. Cách hoạt động ở `README.md`.
 
 ## An toàn dữ liệu
 
