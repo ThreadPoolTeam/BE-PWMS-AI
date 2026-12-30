@@ -57,9 +57,6 @@ internal sealed class IdentityMailSender(IOptions<SmtpSettings> settings, IHostE
     internal static MimeMessage Compose(IdentityMail mail, string from)
     {
         var body = new BodyBuilder { TextBody = mail.Body, HtmlBody = mail.Html };
-        var logo = body.LinkedResources.Add("pwms-mark.png", IdentityMailTemplates.Logo, new ContentType("image", "png"));
-        logo.ContentId = IdentityMailTemplates.LogoContentId;
-
         var message = new MimeMessage { Subject = mail.Subject, Body = body.ToMessageBody() };
         message.From.Add(MailboxAddress.Parse(from));
         message.To.Add(new MailboxAddress(string.Empty, mail.Email));
