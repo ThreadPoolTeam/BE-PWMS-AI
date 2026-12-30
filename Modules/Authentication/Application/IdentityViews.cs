@@ -13,7 +13,18 @@ public sealed record UserView(Guid Id, string Email, string EmployeeCode, string
 }
 
 public sealed record RoleView(Guid Id, string Code, string Name, string? Description, bool IsSystem, bool IsActive,
-    int Version, PermissionView[] Permissions);
+    int Version, PermissionView[] Permissions)
+{
+    // Only the role list fills these in, so that they stay out of the audit snapshots.
+    // Members are left out for a reader who may not manage accounts, and empty when nobody holds the role.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? MemberCount { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public RoleMember[]? Members { get; init; }
+}
+
+public sealed record RoleMember(Guid Id, string FullName, bool HasAvatar);
 
 public sealed record PermissionView(Guid Id, string Code, string Group, string Name);
 

@@ -1,8 +1,12 @@
+using System.Text.RegularExpressions;
 using Authentication.Application;
+using Authentication.Application.Features.ListDepartments;
 using Authentication.Application.Features.ListUsers;
+using Authentication.Application.Features.SummarizeUsers;
 using Authentication.Domain;
 using Authentication.Infrastructure.Configurations;
 using Microsoft.EntityFrameworkCore;
+using Pwms.Persistence;
 
 namespace Authentication.Infrastructure;
 
@@ -24,7 +28,7 @@ internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries querie
 
     public async Task<PageResult<UserView>> Search(UserFilter filter, CancellationToken ct)
     {
-        var query = db.Users.AsNoTracking();
+        var query = Matching(filter.Search, filter.RoleId, filter.Department, filter.Departments);
         if (filter.IsActive is { } active) query = query.Where(u => u.IsActive == active);
         if (filter.IsActivated is { } activated) query = query.Where(u => u.ActivatedAt != null == activated);
         if (filter.IsLocked is { } locked)
@@ -33,25 +37,61 @@ internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries querie
             query = query.Where(u => (u.LockoutEnd != null && u.LockoutEnd > now) == locked);
         }
 
-        if (!string.IsNullOrWhiteSpace(filter.Department))
-        {
-            var department = queries.NormalizeName(filter.Department);
-            query = query.Where(u => u.Department.ToUpper().Contains(department));
-        }
-
-        if (filter.RoleId is { } role)
-            query = query.Where(u => db.UserRoles.Any(r => r.UserId == u.Id && r.RoleId == role));
-        if (!string.IsNullOrWhiteSpace(filter.Search))
-        {
-            var search = queries.NormalizeName(filter.Search);
-            query = query.Where(u => u.NormalizedEmail!.Contains(search) ||
-                u.NormalizedEmployeeCode.Contains(search) || u.FullName.ToUpper().Contains(search));
-        }
-
-        var items = await Views(query.OrderBy(u => u.EmployeeCode).ThenBy(u => u.Id)
+        var items = await Views(Sorted(query, SortRequest.Parse(filter.Sort)).ThenBy(u => u.Id)
             .Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize)).ToArrayAsync(ct);
         return new PageResult<UserView>(items, await query.CountAsync(ct), filter.Page, filter.PageSize);
     }
+
+    public async Task<UserSummary> Summarize(UserSummaryFilter filter, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        return await Matching(filter.Search, filter.RoleId, filter.Department, filter.Departments)
+            .Select(u => new { u.IsActive, Activated = u.ActivatedAt != null,
+                Locked = u.LockoutEnd != null && u.LockoutEnd > now })
+            .GroupBy(_ => 1)
+            .Select(g => new UserSummary(g.Count(), g.Count(u => u.IsActive && !u.Locked && u.Activated),
+                g.Count(u => u.IsActive && !u.Locked && !u.Activated), g.Count(u => u.IsActive && u.Locked),
+                g.Count(u => !u.IsActive)))
+            .SingleOrDefaultAsync(ct) ?? new UserSummary(0, 0, 0, 0, 0);
+    }
+
+    public Task<DepartmentView[]> ListDepartments(CancellationToken ct) =>
+        db.Users.AsNoTracking().GroupBy(u => u.Department)
+            .Select(g => new { Name = g.Key, Count = g.Count() })
+            .OrderBy(d => EF.Functions.Collate(d.Name, QuerySorting.Vietnamese))
+            .Select(d => new DepartmentView(d.Name, d.Count)).ToArrayAsync(ct);
+
+    private IQueryable<User> Matching(string? search, Guid[]? roleIds, string? department, string[]? departments)
+    {
+        var query = db.Users.AsNoTracking();
+        if (roleIds is { Length: > 0 })
+            query = query.Where(u => db.UserRoles.Any(r => r.UserId == u.Id && roleIds.Contains(r.RoleId)));
+        if (departments is { Length: > 0 }) query = query.Where(u => departments.Contains(u.Department));
+        if (!string.IsNullOrWhiteSpace(department))
+        {
+            var pattern = SearchPattern.IgnoringAccents(department);
+            query = query.Where(u => Regex.IsMatch(u.Department, pattern, RegexOptions.IgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var identifier = queries.NormalizeName(search);
+            var pattern = SearchPattern.IgnoringAccents(search);
+            query = query.Where(u => u.NormalizedEmail!.Contains(identifier) ||
+                u.NormalizedEmployeeCode.Contains(identifier) ||
+                Regex.IsMatch(u.FullName, pattern, RegexOptions.IgnoreCase));
+        }
+
+        return query;
+    }
+
+    private static IOrderedQueryable<User> Sorted(IQueryable<User> query, SortRequest sort) => sort.Field switch
+    {
+        "fullName" => query.OrderBy(u => EF.Functions.Collate(u.FullName, QuerySorting.Vietnamese), sort.Descending),
+        "department" => query.OrderBy(u => EF.Functions.Collate(u.Department, QuerySorting.Vietnamese), sort.Descending),
+        "createdAt" => query.OrderBy(u => u.CreatedAt, sort.Descending),
+        _ => query.OrderBy(u => u.EmployeeCode, sort.Descending),
+    };
 
     public Task<UserView> Get(Guid id, CancellationToken ct) => Get(Views(db.Users.Where(u => u.Id == id)), ct);
 

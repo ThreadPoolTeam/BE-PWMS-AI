@@ -1,5 +1,6 @@
 using Audit.Abstractions;
 using Audit.Application;
+using Audit.Application.Features.CountAuditDays;
 using Audit.Application.Features.ExportAuditEvents;
 using Audit.Application.Features.GetAuditEvent;
 using Audit.Application.Features.ListAuditEvents;
@@ -22,6 +23,7 @@ public static class AuditModule
         services.AddScoped<IListAuditEvents, ListAuditEventsHandler>();
         services.AddScoped<IGetAuditEvent, GetAuditEventHandler>();
         services.AddScoped<ISummarizeAuditEvents, SummarizeAuditEventsHandler>();
+        services.AddScoped<ICountAuditDays, CountAuditDaysHandler>();
         services.AddScoped<IExportAuditEvents, ExportAuditEventsHandler>();
         services.AddModuleValidators(typeof(AuditModule));
         return services;

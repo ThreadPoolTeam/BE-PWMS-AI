@@ -12,19 +12,30 @@ internal static class QueryCases
     {
         ("GET", "/users") => [.. Paging(), Bound("roleId", "invalid"), Bound("isActive", "invalid"),
             Bound("isActivated", "invalid"), Bound("isLocked", "invalid"),
+            Invalid("department", new string('x', 101)), Invalid("search", new string('x', 255)),
+            .. Sort("fullName")],
+        ("GET", "/users/summary") => [Bound("roleId", "invalid"),
             Invalid("department", new string('x', 101)), Invalid("search", new string('x', 255))],
         ("GET", "/roles") => [.. Paging(), Bound("isActive", "invalid"), Bound("isSystem", "invalid"),
-            Invalid("search", new string('x', 101))],
+            Bound("permissionId", "invalid"),
+            Invalid("search", new string('x', 101)), .. Sort("memberCount")],
         (_, "/profile/sessions") => [.. Paging(), .. Period(), Bound("isActive", "invalid"),
             Invalid("search", new string('x', 101))],
-        (_, "/security-settings/revisions") => [.. Paging(), .. Period(), Invalid("search", new string('x', 501))],
+        (_, "/security-settings/revisions") => [.. Paging(), .. Period(), Invalid("search", new string('x', 501)),
+            .. Sort("version")],
         (_, "/users/import") => [Bound("dryRun", "invalid"), Bound("dryRun", "")],
         (_, "/audit-events/summary") =>
         [
             Bound("day", "2026-02-30"), new("day=0001-01-01", 422, DateRange),
             new("day=9999-12-31", 422, DateRange), new("day=2024-02-29", 200, "")
         ],
-        ("GET", "/audit-events") => [.. Paging(), .. Audit()],
+        ("GET", "/audit-events") => [.. Paging(), .. Audit(), .. Sort("occurredAt")],
+        (_, "/audit-events/daily") =>
+        [
+            Bound("from", "2026-02-30"), Bound("to", "bad-date"), new("from=2026-02-02&to=2026-02-01", 422, DateRange),
+            new("from=2024-01-01&to=2025-01-01", 422, DateRange), new("from=2024-01-01&to=2024-12-31", 200, ""),
+            new("to=0001-01-01", 422, DateRange), new("to=9999-12-31", 422, DateRange)
+        ],
         (_, "/audit-events/export") => Audit(),
         _ => []
     };
@@ -55,6 +66,12 @@ internal static class QueryCases
         new("from=2024-01-01&to=2025-01-01", 200, ""),
         new("to=0001-01-01T00%3A00%3A00Z", 422, DateRange),
         new("from=9999-12-31T00%3A00%3A00Z", 422, DateRange)
+    ];
+
+    private static IEnumerable<QueryCase> Sort(string field) =>
+    [
+        Invalid("sort", "passwordHash"), Invalid("sort", "-"), Invalid("sort", "--" + field),
+        new("sort=" + field, 200, ""), new("sort=-" + field, 200, "")
     ];
 
     private static QueryCase Bound(string key, string value) => new($"{key}={value}", 400, Binding, key);

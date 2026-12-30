@@ -36,6 +36,12 @@ public static partial class RequestRules
             !ids.Contains(Guid.Empty) && ids.Distinct().Count() == ids.Length)
             .WithMessage("Danh sách lựa chọn không hợp lệ");
 
+    public const int MaxChoices = 100;
+
+    /// <summary>Values of one filter condition, where any of them may match.</summary>
+    public static IRuleBuilderOptions<T, TValue[]?> Choices<T, TValue>(this IRuleBuilder<T, TValue[]?> rule) =>
+        rule.Must(values => values is null || values.Length <= MaxChoices).WithMessage("Danh sách lựa chọn không hợp lệ");
+
     public static IRuleBuilderOptions<T, string> Password<T>(this IRuleBuilder<T, string> rule) =>
         rule.Must(value => value is { Length: > 0 and <= 128 })
             .WithMessage("Mật khẩu không hợp lệ");
