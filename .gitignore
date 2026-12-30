@@ -484,3 +484,4 @@ $RECYCLE.BIN/
 # Local plans, never pushed
 /docs/plans/
 /plans/
+.neon

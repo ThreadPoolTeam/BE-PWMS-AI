@@ -1,0 +1,43 @@
+name: Database
+
+on:
+  pull_request:
+    branches: [dev]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  sql-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      # The sql-fix label is only for a file that failed after merge, so it was never applied.
+      - name: Keep merged SQL files unchanged
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'sql-fix') }}
+        run: |
+          changed=$(git diff --no-renames --diff-filter=MDT --name-only HEAD^1 HEAD -- 'docs/database-schema/*.sql' 'docs/database-seed/*.sql')
+          if [ -n "$changed" ]; then
+            echo "::error::Add a new SQL file instead of changing merged ones:"
+            echo "$changed"
+            exit 1
+          fi
+      - name: Apply every file to an empty database, then again
+        env:
+          DATABASE_URL: postgres://postgres@localhost:5432/postgres
+          ALLOW_DESTRUCTIVE: 'true'
+        run: |
+          bash scripts/apply-schema.sh
+          bash scripts/apply-schema.sh | grep -x 'Nothing to apply.'
