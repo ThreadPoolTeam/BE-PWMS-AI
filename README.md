@@ -78,22 +78,24 @@ $env:Smtp__Port = '1025'
 $env:Smtp__From = 'pwms@example.test'
 $env:Smtp__Username = ' '
 $env:Smtp__Password = ' '
-$env:Smtp__LoginUrl = 'https://localhost:5173/login'
+$env:Smtp__LoginUrl = 'http://localhost:5173/login'
 $env:Smtp__AllowPlaintext = 'true'
 dotnet run --project Pwms.Api
 ```
 
-Với máy chủ SMTP có xác thực, mở một terminal mới để dùng các giá trị user-secrets. Dùng cổng `587` cho STARTTLS hoặc `465` cho TLS ngay khi kết nối.
+Để gửi thư thật, dùng [Resend](https://resend.com/docs/send-with-smtp). Xác thực tên miền gửi và tạo API key trên Resend, rồi mở một terminal mới để dùng các giá trị user-secrets. Tên đăng nhập luôn là `resend`, mật khẩu là API key. Địa chỉ gửi phải thuộc tên miền đã xác thực. Cổng `587` dùng STARTTLS, cổng `465` dùng TLS ngay khi kết nối.
 
 ```powershell
-dotnet user-secrets set "Smtp:Host" "<máy chủ SMTP>" --project Pwms.Api
+dotnet user-secrets set "Smtp:Host" "smtp.resend.com" --project Pwms.Api
 dotnet user-secrets set "Smtp:Port" "587" --project Pwms.Api
-dotnet user-secrets set "Smtp:From" "<địa chỉ gửi>" --project Pwms.Api
-dotnet user-secrets set "Smtp:Username" "<tài khoản SMTP>" --project Pwms.Api
-dotnet user-secrets set "Smtp:Password" "<mật khẩu SMTP>" --project Pwms.Api
-dotnet user-secrets set "Smtp:LoginUrl" "<địa chỉ đăng nhập HTTPS của frontend>" --project Pwms.Api
+dotnet user-secrets set "Smtp:From" "2TY <no-reply@tên-miền-đã-xác-thực>" --project Pwms.Api
+dotnet user-secrets set "Smtp:Username" "resend" --project Pwms.Api
+dotnet user-secrets set "Smtp:Password" "<API key của Resend>" --project Pwms.Api
+dotnet user-secrets set "Smtp:LoginUrl" "http://localhost:5173/login" --project Pwms.Api
 dotnet user-secrets set "Smtp:AllowPlaintext" "false" --project Pwms.Api
 ```
+
+`Smtp:LoginUrl` chỉ được dùng `http` với localhost ở môi trường dev, nơi khác phải là HTTPS.
 
 API vẫn khởi động khi chưa cấu hình SMTP và ghi trạng thái tạm dừng gửi thư vào log.
 
