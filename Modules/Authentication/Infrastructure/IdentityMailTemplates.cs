@@ -17,23 +17,23 @@ internal static partial class IdentityMailTemplates
         Fill(AccountCreatedPage, new()
         {
             ["subject"] = subject,
-            ["preheader"] = "Đặt mật khẩu của riêng bạn trong 72 giờ",
+            ["preheader"] = "Đặt mật khẩu trong vòng 72 giờ để kích hoạt tài khoản",
             ["fullName"] = fullName,
             ["email"] = email,
             ["link"] = link
         });
 
     public static string VerifyEmail(string subject, string fullName, string otp, int minutes) =>
-        Otp(VerifyEmailPage, subject, "Nhập mã trong thư để xác thực email của bạn", fullName, otp, minutes);
+        Otp(VerifyEmailPage, subject, "Dùng mã trong thư để xác nhận địa chỉ email của bạn", fullName, otp, minutes);
 
     public static string ResetPassword(string subject, string fullName, string otp, int minutes) =>
-        Otp(ResetPasswordPage, subject, "Nhập mã trong thư để đặt mật khẩu mới", fullName, otp, minutes);
+        Otp(ResetPasswordPage, subject, "Dùng mã trong thư để tiếp tục đặt lại mật khẩu", fullName, otp, minutes);
 
     public static string EmailChanged(string subject, string fullName) =>
         Fill(EmailChangedPage, new()
         {
             ["subject"] = subject,
-            ["preheader"] = "Báo ngay cho người quản lý nếu bạn không yêu cầu thay đổi này",
+            ["preheader"] = "Vui lòng báo ngay cho người quản lý nếu bạn không yêu cầu thay đổi này",
             ["fullName"] = fullName
         });
 

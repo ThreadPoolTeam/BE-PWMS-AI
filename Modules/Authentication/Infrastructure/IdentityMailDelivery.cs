@@ -65,10 +65,12 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
             var link = new UriBuilder(mail.LoginUrl) { Fragment = "activation=" + secret }.Uri.AbsoluteUri;
             return new IdentityMail(user.Email!, subject, $"""
                 Xin chào {user.FullName},
-                Tài khoản 2TY của bạn đã được tạo.
+                Quản trị viên đã tạo tài khoản 2TY cho bạn.
                 Email đăng nhập: {user.Email}
-                Mở liên kết để đặt mật khẩu cho lần đăng nhập đầu tiên: {link}
-                Liên kết có hiệu lực 72 giờ và dùng được một lần.
+                Mở liên kết sau để đặt mật khẩu và kích hoạt tài khoản: {link}
+                Liên kết có hiệu lực trong 72 giờ và chỉ dùng được một lần.
+                Trân trọng,
+                Đội ngũ 2TY
                 """, IdentityMailTemplates.AccountCreated(subject, user.FullName, user.Email!, link), user.Id);
         }, ct);
 
@@ -139,8 +141,10 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
         const string subject = "Email đăng nhập 2TY của bạn đã bị thay đổi";
         return new IdentityMail(change.Email, subject, $"""
             Xin chào {fullName},
-            Quản trị viên vừa đổi email đăng nhập 2TY của bạn sang một địa chỉ khác. Địa chỉ này không còn dùng để đăng nhập được nữa.
-            Nếu bạn không yêu cầu thay đổi này, hãy báo ngay cho người quản lý của bạn.
+            Quản trị viên đã thay đổi email đăng nhập tài khoản 2TY của bạn. Địa chỉ đang nhận thư này không còn dùng để đăng nhập được nữa.
+            Nếu bạn không yêu cầu thay đổi này, vui lòng báo ngay cho người quản lý của bạn.
+            Trân trọng,
+            Đội ngũ 2TY
             """, IdentityMailTemplates.EmailChanged(subject, fullName), change.UserId);
     }
 
@@ -153,7 +157,13 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
         var subject = reset ? "Mã đặt lại mật khẩu 2TY" : "Mã xác thực email 2TY";
         var html = reset ? IdentityMailTemplates.ResetPassword(subject, user.FullName, otp, minutes)
             : IdentityMailTemplates.VerifyEmail(subject, user.FullName, otp, minutes);
-        return new IdentityMail(user.Email!, subject, $"Mã xác thực: {otp}{Environment.NewLine}Mã có hiệu lực {minutes} phút.", html, user.Id);
+        return new IdentityMail(user.Email!, subject, $"""
+            Xin chào {user.FullName},
+            Mã xác thực của bạn: {otp}
+            Mã có hiệu lực {minutes} phút. Vui lòng không chia sẻ mã này với bất kỳ ai.
+            Trân trọng,
+            Đội ngũ 2TY
+            """, html, user.Id);
     }
 
     private static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, JsonSerializerOptions.Web)
