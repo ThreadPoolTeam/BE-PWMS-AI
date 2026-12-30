@@ -17,6 +17,7 @@ internal static class QueryCases
         ("GET", "/users/summary") => [Bound("roleId", "invalid"),
             Invalid("department", new string('x', 101)), Invalid("search", new string('x', 255))],
         ("GET", "/roles") => [.. Paging(), Bound("isActive", "invalid"), Bound("isSystem", "invalid"),
+            Bound("permissionId", "invalid"),
             Invalid("search", new string('x', 101)), .. Sort("memberCount")],
         (_, "/profile/sessions") => [.. Paging(), .. Period(), Bound("isActive", "invalid"),
             Invalid("search", new string('x', 101))],

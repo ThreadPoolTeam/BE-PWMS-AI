@@ -42,6 +42,7 @@ using Authentication.Application.Features.ActivateUser;
 using Authentication.Application.Features.UnlockUser;
 using Authentication.Application.Features.RevokeUserSessions;
 using Authentication.Application.Features.ResendInvitation;
+using Authentication.Application.Features.ListDepartments;
 using Authentication.Application.Features.ListRoles;
 using Authentication.Application.Features.GetRole;
 using Authentication.Application.Features.CloneRole;
@@ -122,6 +123,7 @@ public static class AuthenticationModule
         services.AddScoped<UserAccountChanges>();
         services.AddScoped<IListUsers, ListUsersHandler>();
         services.AddScoped<ISummarizeUsers, SummarizeUsersHandler>();
+        services.AddScoped<IListDepartments, ListDepartmentsHandler>();
         services.AddScoped<IGetUser, GetUserHandler>();
         services.AddScoped<ICreateUser, CreateUserHandler>();
         services.AddScoped<IUpdateUser, UpdateUserHandler>();

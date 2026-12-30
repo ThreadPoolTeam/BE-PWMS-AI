@@ -26,6 +26,7 @@ internal static class IdentityEndpointPolicyMatrix
         GET users USER_MANAGE
         POST users USER_MANAGE
         GET users/summary USER_MANAGE
+        GET users/departments USER_MANAGE
         GET users/{id} USER_MANAGE
         PUT users/{id} USER_MANAGE
         PUT users/{id}/roles USER_MANAGE

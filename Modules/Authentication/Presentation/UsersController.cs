@@ -3,6 +3,7 @@ using Authentication.Application;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Authentication.Application.Features.ListDepartments;
 using Authentication.Application.Features.ListUsers;
 using Authentication.Application.Features.SummarizeUsers;
 using Authentication.Application.Features.GetUser;
@@ -35,6 +36,12 @@ public sealed class UsersController : IdentityController
     [ProducesResponseType<UserSummary>(200)]
     public Task<UserSummary> Summary([FromQuery] UserSummaryFilter filter, [FromServices] ISummarizeUsers handler,
         CancellationToken ct) => handler.Execute(filter, ct);
+
+    [HttpGet("departments")]
+    [Authorize(Policy = Access.UserManage)]
+    [ProducesResponseType<DepartmentView[]>(200)]
+    public Task<DepartmentView[]> Departments([FromServices] IListDepartments handler, CancellationToken ct) =>
+        handler.Execute(ct);
 
     [HttpPost]
     [Authorize(Policy = Access.UserManage)]

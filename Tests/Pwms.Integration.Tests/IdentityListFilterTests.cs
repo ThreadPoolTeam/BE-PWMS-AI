@@ -25,6 +25,38 @@ public sealed class IdentityListFilterTests(PostgresFixture postgres) : IClassFi
     }
 
     [Fact]
+    public async Task Several_values_of_one_condition_mean_any_of_them()
+    {
+        await using var api = await postgres.IsolatedApi();
+        await api.SeedUser("admin", "SYSTEM_ADMIN");
+        foreach (var (name, role, department) in new[]
+                 {
+                     ("keeper", "WAREHOUSE_STAFF", "Kho A"), ("other", "WAREHOUSE_STAFF", "Kho AB"),
+                     ("operator", "OPERATIONS_STAFF", "Kho A"),
+                 })
+        {
+            var id = await api.SeedUser(name, role);
+            await api.Sql("UPDATE iam.users SET department=@department WHERE id=@id", ("department", department), ("id", id));
+        }
+
+        using var browser = await SignIn(api);
+        var staff = await RoleId("WAREHOUSE_STAFF");
+        var admin = await RoleId("SYSTEM_ADMIN");
+        Assert.Equal(["admin", "keeper", "other"], await Names(browser, $"/users?roleId={staff}&roleId={admin}"));
+        Assert.Equal(["keeper", "operator"], await Names(browser, "/users?departments=Kho%20A"));
+        Assert.Equal(["keeper", "operator", "other"], await Names(browser, "/users?departments=Kho%20A&departments=Kho%20AB"));
+        Assert.Equal(["keeper"], await Names(browser, $"/users?departments=Kho%20A&roleId={staff}"));
+
+        var permission = await api.Sql("SELECT id FROM iam.permissions WHERE code='USER_MANAGE'");
+        Assert.Contains("SYSTEM_ADMIN", await Names(browser, $"/roles?permissionId={permission}", "code"));
+        Assert.DoesNotContain("WAREHOUSE_STAFF", await Names(browser, $"/roles?permissionId={permission}", "code"));
+        await TestBrowser.Code(await browser.Get("/users?" + string.Concat(Enumerable.Repeat($"roleId={staff}&", 101))),
+            422, "VALIDATION_FAILED");
+
+        async Task<object?> RoleId(string code) => await api.Sql("SELECT id FROM iam.roles WHERE code=@code", ("code", code));
+    }
+
+    [Fact]
     public async Task Roles_filter_by_system_flag()
     {
         await using var api = await postgres.IsolatedApi();

@@ -3,8 +3,8 @@ using BuildingBlocks.Web;
 
 namespace Audit.Application;
 
-internal sealed record AuditWindow(DateTimeOffset From, DateTimeOffset To, Guid? ActorId, Guid? TargetId,
-    string? TargetType, string? Action, bool? Succeeded)
+internal sealed record AuditWindow(DateTimeOffset From, DateTimeOffset To, Guid[] ActorIds, Guid? TargetId,
+    string[] TargetTypes, string[] Actions, bool? Succeeded)
 {
     public static AuditWindow FromFilter(AuditFilter filter, TimeProvider clock)
     {
@@ -12,10 +12,13 @@ internal sealed record AuditWindow(DateTimeOffset From, DateTimeOffset To, Guid?
         if (filter.From is null && to < DateTimeOffset.MinValue.AddDays(30)) throw InvalidRange();
         var from = filter.From?.ToUniversalTime() ?? to.AddDays(-30);
         if (to <= from || to - from > TimeSpan.FromDays(366)) throw InvalidRange();
-        return new AuditWindow(from, to, filter.ActorId, filter.TargetId,
-            RequestRules.Optional(filter.TargetType)?.ToUpperInvariant(),
-            RequestRules.Optional(filter.Action)?.ToUpperInvariant(), filter.Succeeded);
+        return new AuditWindow(from, to, filter.ActorId ?? [], filter.TargetId,
+            Codes(filter.TargetType),
+            Codes(filter.Action), filter.Succeeded);
     }
+
+    private static string[] Codes(string[]? inputs) =>
+        [.. (inputs ?? []).Select(RequestRules.Optional).OfType<string>().Select(code => code.ToUpperInvariant())];
 
     private static AppException InvalidRange() =>
         new(422, AuditCodes.Range, "Khoảng thời gian không hợp lệ hoặc vượt quá 366 ngày");

@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Authentication.Application;
+using Authentication.Application.Features.ListDepartments;
 using Authentication.Application.Features.ListUsers;
 using Authentication.Application.Features.SummarizeUsers;
 using Authentication.Domain;
@@ -27,7 +28,7 @@ internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries querie
 
     public async Task<PageResult<UserView>> Search(UserFilter filter, CancellationToken ct)
     {
-        var query = Matching(filter.Search, filter.RoleId, filter.Department);
+        var query = Matching(filter.Search, filter.RoleId, filter.Department, filter.Departments);
         if (filter.IsActive is { } active) query = query.Where(u => u.IsActive == active);
         if (filter.IsActivated is { } activated) query = query.Where(u => u.ActivatedAt != null == activated);
         if (filter.IsLocked is { } locked)
@@ -44,7 +45,7 @@ internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries querie
     public async Task<UserSummary> Summarize(UserSummaryFilter filter, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        return await Matching(filter.Search, filter.RoleId, filter.Department)
+        return await Matching(filter.Search, filter.RoleId, filter.Department, filter.Departments)
             .Select(u => new { u.IsActive, Activated = u.ActivatedAt != null,
                 Locked = u.LockoutEnd != null && u.LockoutEnd > now })
             .GroupBy(_ => 1)
@@ -54,11 +55,18 @@ internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries querie
             .SingleOrDefaultAsync(ct) ?? new UserSummary(0, 0, 0, 0, 0);
     }
 
-    private IQueryable<User> Matching(string? search, Guid? roleId, string? department)
+    public Task<DepartmentView[]> ListDepartments(CancellationToken ct) =>
+        db.Users.AsNoTracking().GroupBy(u => u.Department)
+            .Select(g => new { Name = g.Key, Count = g.Count() })
+            .OrderBy(d => EF.Functions.Collate(d.Name, QuerySorting.Vietnamese))
+            .Select(d => new DepartmentView(d.Name, d.Count)).ToArrayAsync(ct);
+
+    private IQueryable<User> Matching(string? search, Guid[]? roleIds, string? department, string[]? departments)
     {
         var query = db.Users.AsNoTracking();
-        if (roleId is { } role)
-            query = query.Where(u => db.UserRoles.Any(r => r.UserId == u.Id && r.RoleId == role));
+        if (roleIds is { Length: > 0 })
+            query = query.Where(u => db.UserRoles.Any(r => r.UserId == u.Id && roleIds.Contains(r.RoleId)));
+        if (departments is { Length: > 0 }) query = query.Where(u => departments.Contains(u.Department));
         if (!string.IsNullOrWhiteSpace(department))
         {
             var pattern = SearchPattern.IgnoringAccents(department);

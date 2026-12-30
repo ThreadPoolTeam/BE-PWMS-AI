@@ -3,11 +3,12 @@ using FluentValidation;
 
 namespace Audit.Application;
 
-public record AuditFilter(DateTimeOffset? From = null, DateTimeOffset? To = null, Guid? ActorId = null,
-    string? TargetType = null, Guid? TargetId = null, string? Action = null, bool? Succeeded = null);
+/// <summary>Several values of one condition mean any of them. Actions and target types together are one condition.</summary>
+public record AuditFilter(DateTimeOffset? From = null, DateTimeOffset? To = null, Guid[]? ActorId = null,
+    string[]? TargetType = null, Guid? TargetId = null, string[]? Action = null, bool? Succeeded = null);
 
-public sealed record AuditListQuery(DateTimeOffset? From = null, DateTimeOffset? To = null, Guid? ActorId = null,
-    string? TargetType = null, Guid? TargetId = null, string? Action = null, bool? Succeeded = null,
+public sealed record AuditListQuery(DateTimeOffset? From = null, DateTimeOffset? To = null, Guid[]? ActorId = null,
+    string[]? TargetType = null, Guid? TargetId = null, string[]? Action = null, bool? Succeeded = null,
     string? Sort = null, int Page = 1, int PageSize = 25) : AuditFilter(From, To, ActorId, TargetType, TargetId, Action, Succeeded);
 
 
@@ -35,9 +36,13 @@ internal class AuditFilterValidator<T> : AbstractValidator<T> where T : AuditFil
 {
     public AuditFilterValidator()
     {
-        RuleFor(q => q.Action).Must(ValidCode).WithMessage("Hành động không hợp lệ");
-        RuleFor(q => q.TargetType).Must(ValidCode).WithMessage("Loại đối tượng không hợp lệ");
+        RuleFor(q => q.ActorId).Choices();
+        RuleFor(q => q.Action).Must(ValidCodes).WithMessage("Hành động không hợp lệ");
+        RuleFor(q => q.TargetType).Must(ValidCodes).WithMessage("Loại đối tượng không hợp lệ");
     }
+
+    private static bool ValidCodes(string[]? inputs) =>
+        inputs is null || inputs.Length <= RequestRules.MaxChoices && inputs.All(ValidCode);
 
     private static bool ValidCode(string? input) =>
         input is null || input.Trim().Length <= 100 && input.Trim().All(c => char.IsAsciiLetterOrDigit(c) || c == '_');

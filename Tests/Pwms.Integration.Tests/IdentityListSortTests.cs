@@ -104,6 +104,10 @@ public sealed class IdentityListSortTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal("USER_UPDATED", (await Items(browser, period))[0].GetProperty("action").GetString());
         Assert.Equal("USER_UPDATED", (await Items(browser, period + "&sort=occurredAt"))[2].GetProperty("action").GetString());
 
+        Assert.Equal(3, (await Items(browser, period + "&action=LOGIN&action=USER_UPDATED")).Length);
+        Assert.Equal(3, (await Items(browser, period + "&action=LOGIN&targetType=USER")).Length);
+        Assert.Equal(2, (await Items(browser, period + "&action=LOGIN&targetType=ROLE")).Length);
+
         Task Event(string at, string action, bool succeeded) => api.Sql("""
             INSERT INTO audit.audit_events (id,occurred_at,action,target_type,succeeded,trace_id)
                 VALUES (uuidv7(),@at::timestamptz,@action,'USER',@succeeded,'sort-test')

@@ -55,6 +55,7 @@ internal static class ContractRoutes
         new("POST", "/users/{id}/resend-invitation", Users, 204, Json),
         new("GET", "/users/{id}/avatar", SignedIn, 200),
         new("GET", "/users/summary", Users, 200),
+        new("GET", "/users/departments", Users, 200),
         new("GET", "/users/import-template", Users, 200),
         new("POST", "/users/import", Users, 200, File),
         new("GET", "/users/imports/{id}", Users, 200),

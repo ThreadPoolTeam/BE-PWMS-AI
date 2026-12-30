@@ -52,11 +52,11 @@ internal sealed class AuditQueries(AuditDbContext db) : IAuditReadStore
     private IQueryable<AuditEvent> Filter(AuditWindow filter)
     {
         var query = db.Events.AsNoTracking().Where(e => e.OccurredAt >= filter.From && e.OccurredAt <= filter.To);
-        if (filter.ActorId is { } user) query = query.Where(e => e.ActorId == user);
+        if (filter.ActorIds.Length > 0) query = query.Where(e => filter.ActorIds.Contains(e.ActorId!.Value));
         if (filter.TargetId is { } target) query = query.Where(e => e.TargetId == target);
         if (filter.Succeeded is { } succeeded) query = query.Where(e => e.Succeeded == succeeded);
-        if (filter.TargetType is { } type) query = query.Where(e => e.TargetType == type);
-        if (filter.Action is { } action) query = query.Where(e => e.Action == action);
+        if (filter.TargetTypes.Length + filter.Actions.Length > 0)
+            query = query.Where(e => filter.TargetTypes.Contains(e.TargetType) || filter.Actions.Contains(e.Action));
         return query;
     }
 

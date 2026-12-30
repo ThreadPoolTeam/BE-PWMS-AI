@@ -67,6 +67,10 @@ internal static partial class SuccessCases
             case ("GET", "/users/summary"):
                 Assert.Equal(await api.Sql("SELECT count(*) FROM iam.users"), (long)view.GetProperty("total").GetInt32());
                 break;
+            case ("GET", "/users/departments"):
+                Assert.Equal(await api.Sql("SELECT count(*) FROM iam.users"),
+                    view.EnumerateArray().Sum(d => d.GetProperty("userCount").GetInt64()));
+                break;
             case ("POST", "/users"):
                 var created = view.GetProperty("id").GetGuid();
                 Assert.Equal($"/api/v1/users/{created}", response.Headers.Location?.AbsolutePath);
