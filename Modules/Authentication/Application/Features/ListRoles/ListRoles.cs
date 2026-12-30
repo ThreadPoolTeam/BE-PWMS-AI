@@ -7,7 +7,7 @@ public sealed record RoleFilter(string? Search = null, bool? IsActive = null, bo
 
 public interface IListRoles
 {
-    Task<PageResult<RoleView>> Execute(RoleFilter filter, CancellationToken ct);
+    Task<PageResult<RoleView>> Execute(RoleFilter filter, OperationContext actor, CancellationToken ct);
 }
 
 internal sealed class ListRolesValidator : AbstractValidator<RoleFilter>

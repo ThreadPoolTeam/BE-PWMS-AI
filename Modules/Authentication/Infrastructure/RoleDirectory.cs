@@ -20,7 +20,7 @@ internal sealed class RoleDirectory(IdentityDbContext db, IdentityQueries querie
              orderby permission.Code
              select new PermissionView(permission.Id, permission.Code, permission.Group, permission.Name)).ToArray()));
 
-    public async Task<PageResult<RoleView>> Search(RoleFilter filter, CancellationToken ct)
+    public async Task<PageResult<RoleView>> Search(RoleFilter filter, bool withMembers, CancellationToken ct)
     {
         var roles = db.Roles.AsNoTracking();
         if (filter.IsActive is { } active) roles = roles.Where(r => r.IsActive == active);
@@ -37,11 +37,11 @@ internal sealed class RoleDirectory(IdentityDbContext db, IdentityQueries querie
 
         var items = await Views(Sorted(roles, SortRequest.Parse(filter.Sort)).ThenBy(r => r.Code)
             .Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize)).ToArrayAsync(ct);
-        await AddMembers(items, ct);
+        await AddMembers(items, withMembers, ct);
         return new PageResult<RoleView>(items, await roles.CountAsync(ct), filter.Page, filter.PageSize);
     }
 
-    private async Task AddMembers(RoleView[] roles, CancellationToken ct)
+    private async Task AddMembers(RoleView[] roles, bool withMembers, CancellationToken ct)
     {
         var ids = roles.Select(r => r.Id).ToArray();
         var members = await db.Roles.AsNoTracking().Where(r => ids.Contains(r.Id)).Select(role => new
@@ -50,12 +50,15 @@ internal sealed class RoleDirectory(IdentityDbContext db, IdentityQueries querie
             Count = db.UserRoles.Count(m => m.RoleId == role.Id),
             First = (from membership in db.UserRoles
                      join user in db.Users on membership.UserId equals user.Id
-                     where membership.RoleId == role.Id
+                     where withMembers && membership.RoleId == role.Id
                      orderby user.EmployeeCode
                      select new RoleMember(user.Id, user.FullName, user.AvatarKey != null)).Take(ShownMembers).ToArray(),
         }).ToDictionaryAsync(r => r.Id, ct);
         for (var i = 0; i < roles.Length; i++)
-            roles[i] = roles[i] with { MemberCount = members[roles[i].Id].Count, Members = members[roles[i].Id].First };
+        {
+            var found = members[roles[i].Id];
+            roles[i] = roles[i] with { MemberCount = found.Count, Members = withMembers ? found.First : null };
+        }
     }
 
     private IOrderedQueryable<Role> Sorted(IQueryable<Role> roles, SortRequest sort) => sort.Field switch

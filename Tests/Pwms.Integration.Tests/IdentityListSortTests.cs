@@ -83,6 +83,25 @@ public sealed class IdentityListSortTests(PostgresFixture postgres) : IClassFixt
         Assert.False(detail.TryGetProperty("members", out _));
     }
 
+    [Theory]
+    [InlineData("ROLE_MANAGE", false)]
+    [InlineData("USER_MANAGE", true)]
+    public async Task Role_members_are_named_only_to_account_managers(string permission, bool named)
+    {
+        await using var api = await postgres.IsolatedApi();
+        await api.SeedUser("admin", "OPERATIONS_STAFF");
+        await api.SeedUser("staff", "WAREHOUSE_STAFF");
+        await api.Sql("""
+            INSERT INTO iam.role_permissions SELECT r.id,p.id FROM iam.roles r CROSS JOIN iam.permissions p
+            WHERE r.code='OPERATIONS_STAFF' AND p.code=@permission
+            """, ("permission", permission));
+        using var browser = await SignIn(api);
+
+        var roles = await Items(browser, "/roles");
+        Assert.All(roles, role => Assert.Equal(named, role.TryGetProperty("members", out _)));
+        Assert.Equal(1, roles.Single(r => r.GetProperty("code").GetString() == "WAREHOUSE_STAFF").GetProperty("memberCount").GetInt32());
+    }
+
     [Fact]
     public async Task Audit_days_follow_the_vietnamese_calendar_and_events_sort_both_ways()
     {

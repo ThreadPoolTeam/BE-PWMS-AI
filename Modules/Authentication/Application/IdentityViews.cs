@@ -16,6 +16,7 @@ public sealed record RoleView(Guid Id, string Code, string Name, string? Descrip
     int Version, PermissionView[] Permissions)
 {
     // Only the role list fills these in, so that they stay out of the audit snapshots.
+    // Members are left out for a reader who may not manage accounts, and empty when nobody holds the role.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? MemberCount { get; init; }
 
