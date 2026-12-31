@@ -1,4 +1,5 @@
 using Authentication.Infrastructure;
+using BuildingBlocks;
 using MimeKit;
 
 namespace Pwms.Integration.Tests;
@@ -44,7 +45,7 @@ public sealed class IdentityMailTemplateTests
         var html = IdentityMailTemplates.EmailChanged("Tiêu đề", "Minh");
 
         Assert.Contains(">Minh<", html);
-        Assert.Contains("báo ngay cho người quản lý", html);
+        Assert.Contains("báo ngay cho người quản lý của bạn hoặc gửi thư tới", html);
         Assert.DoesNotContain("href=", html);
         AssertComplete(html);
     }
@@ -76,6 +77,8 @@ public sealed class IdentityMailTemplateTests
     private static void AssertComplete(string html)
     {
         Assert.Contains("Cảng Quốc tế Nam Vân Phong", html);
+        // Every mail tells people where to write for help, from the one place the address lives.
+        Assert.Contains($">{ProjectContact.SupportEmail}<", html);
         Assert.DoesNotContain("{{", html);
     }
 }

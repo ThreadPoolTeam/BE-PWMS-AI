@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using BuildingBlocks;
 
 namespace Authentication.Infrastructure;
 
@@ -48,8 +49,11 @@ internal static partial class IdentityMailTemplates
         });
 
     // One pass, so a value that looks like a placeholder is never expanded.
-    private static string Fill(string page, Dictionary<string, string> values) =>
-        Placeholder().Replace(page, match => WebUtility.HtmlEncode(values[match.Groups[1].Value]));
+    private static string Fill(string page, Dictionary<string, string> values)
+    {
+        values["supportEmail"] = ProjectContact.SupportEmail;
+        return Placeholder().Replace(page, match => WebUtility.HtmlEncode(values[match.Groups[1].Value]));
+    }
 
     private static string Page(string name) => Layout.Replace("{{content}}", ReadText(name), StringComparison.Ordinal);
 

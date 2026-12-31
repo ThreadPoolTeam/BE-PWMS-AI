@@ -2,6 +2,7 @@ using System.Text.Json;
 using Authentication.Application;
 using Authentication.Domain;
 using Authentication.Infrastructure.Configurations;
+using BuildingBlocks;
 using Microsoft.EntityFrameworkCore;
 using Pwms.Persistence;
 using Pwms.Persistence.Outbox;
@@ -69,6 +70,7 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
                 Email đăng nhập: {user.Email}
                 Mở liên kết sau để đặt mật khẩu và kích hoạt tài khoản: {link}
                 Liên kết có hiệu lực trong 72 giờ và chỉ dùng được một lần.
+                Cần hỗ trợ: gửi thư tới {ProjectContact.SupportEmail}
                 Trân trọng,
                 Đội ngũ 2TY
                 """, IdentityMailTemplates.AccountCreated(subject, user.FullName, user.Email!, link), user.Id);
@@ -142,7 +144,7 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
         return new IdentityMail(change.Email, subject, $"""
             Xin chào {fullName},
             Quản trị viên đã thay đổi email đăng nhập tài khoản 2TY của bạn. Địa chỉ đang nhận thư này không còn dùng để đăng nhập được nữa.
-            Nếu bạn không yêu cầu thay đổi này, vui lòng báo ngay cho người quản lý của bạn.
+            Nếu bạn không yêu cầu thay đổi này, vui lòng báo ngay cho người quản lý của bạn hoặc gửi thư tới {ProjectContact.SupportEmail}.
             Trân trọng,
             Đội ngũ 2TY
             """, IdentityMailTemplates.EmailChanged(subject, fullName), change.UserId);
@@ -161,6 +163,7 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
             Xin chào {user.FullName},
             Mã xác thực của bạn: {otp}
             Mã có hiệu lực {minutes} phút. Vui lòng không chia sẻ mã này với bất kỳ ai.
+            Cần hỗ trợ: gửi thư tới {ProjectContact.SupportEmail}
             Trân trọng,
             Đội ngũ 2TY
             """, html, user.Id);
