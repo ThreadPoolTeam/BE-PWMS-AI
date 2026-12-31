@@ -38,8 +38,8 @@ internal static partial class SuccessCases
                 break;
             case ("PUT", "/profile"):
                 User(view, env.UserId, 2);
-                Assert.Equal("0900000001", view.GetProperty("phoneNumber").GetString());
-                Assert.Equal("0900000001", await api.Sql("SELECT phone_number FROM iam.users WHERE id=@id", id));
+                Assert.Equal("+84900000001", view.GetProperty("phoneNumber").GetString());
+                Assert.Equal("+84900000001", await api.Sql("SELECT phone_number FROM iam.users WHERE id=@id", id));
                 Assert.Equal(2, await api.Sql("SELECT version FROM iam.users WHERE id=@id", id));
                 break;
             case ("PUT", "/profile/password"):

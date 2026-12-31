@@ -3,6 +3,7 @@ using Audit.Application;
 using Authentication.Application;
 using Authentication.Domain;
 using BuildingBlocks.Web;
+using FluentValidation;
 using Pwms.Persistence;
 
 namespace Pwms.Integration.Tests;
@@ -86,23 +87,116 @@ public sealed class IdentityRulesUnitTests
         Assert.Equal(valid, RequestRules.IsEmail(value));
 
     [Theory]
-    [InlineData("0900000001", true)]
-    [InlineData("02583123456", true)]
-    [InlineData(" 090 000-0001 ", true)]
-    [InlineData("+84 (90) 000 0001", true)]
-    [InlineData("1", false)]
-    [InlineData("090000000", false)]
-    [InlineData("090000000123", false)]
-    [InlineData("9000000001", false)]
-    [InlineData("0900+000001", false)]
-    [InlineData("+0900000001", false)]
-    [InlineData("+1234567", false)]
-    [InlineData("+1234567890123456", false)]
-    [InlineData("(((1", false)]
-    [InlineData("٠٩٠٠٠٠٠٠٠١", false)]
-    [InlineData("0900000001\n", false)]
-    public void Phone_needs_a_domestic_or_international_number(string value, bool valid) =>
-        Assert.Equal(valid, RequestRules.IsPhone(value));
+    [InlineData("0905123456", "+84905123456")]
+    [InlineData(" 090 512-3456 ", "+84905123456")]
+    [InlineData("(0258) 3123 456", "+842583123456")]
+    [InlineData("+84 905 123 456", "+84905123456")]
+    [InlineData("+81 90 1234 5678", "+819012345678")]
+    [InlineData("+1 415 555 2671", "+14155552671")]
+    [InlineData("0900010000", "+84900010000")]
+    [InlineData("0900020000", "+84900020000")]
+    [InlineData("0900123456", "+84900123456")]
+    [InlineData("0909991002", "+84909991002")]
+    [InlineData("0987654123", "+84987654123")]
+    [InlineData("0900000000", "+84900000000")]
+    [InlineData("0900000001", "+84900000001")]
+    [InlineData("0900991855", "+84900991855")]
+    [InlineData("0000000000", null)]
+    [InlineData("0123456789", null)]
+    [InlineData("090512345", null)]
+    [InlineData("09051234567", null)]
+    [InlineData("+84123456", null)]
+    [InlineData("+84 (0) 905 123 456", "+84905123456")]
+    [InlineData("1900 1234", null)]
+    [InlineData("1800 1234", null)]
+    [InlineData("+1 123", null)]
+    [InlineData("0905+123456", null)]
+    [InlineData("0905 123 456 ext 12", null)]
+    [InlineData("1-800-FLOWERS", null)]
+    [InlineData("٠٩٠٥١٢٣٤٥٦", null)]
+    [InlineData("0905123456\n", null)]
+    [InlineData("(((1", null)]
+    [InlineData("", null)]
+    public void Phone_is_a_real_number_stored_in_international_form(string value, string? stored) =>
+        Assert.Equal(stored, RequestRules.NormalizePhone(value));
+
+    [Theory]
+    [InlineData("905123456", "thiếu số 0 đầu")]
+    [InlineData("0905 12", "Số điện thoại không đúng")]
+    public void Phone_message_explains_a_missing_leading_zero(string value, string message)
+    {
+        var validator = new InlineValidator<Holder>();
+        validator.RuleFor(x => x.Value).Phone();
+        Assert.Contains(message, Assert.Single(validator.Validate(new Holder(value)).Errors).ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData("Nguyễn Văn An", true)]
+    [InlineData("Đặng Thị Ánh-Hồng", true)]
+    [InlineData("O'Brien", true)]
+    [InlineData("O’Brien", true)]
+    [InlineData("Lê V. Bình", true)]
+    [InlineData("Ünal Yılmaz", true)]
+    [InlineData("山田 太郎", true)]
+    [InlineData("𠮷野 家", true)]
+    [InlineData("Nguyễn", true)]
+    [InlineData("An123", false)]
+    [InlineData("12345", false)]
+    [InlineData("@@@###", false)]
+    [InlineData("A", false)]
+    [InlineData("-An", false)]
+    [InlineData("Nguyễn 😀", false)]
+    [InlineData("An​Bình", false)]
+    [InlineData("<b>An</b>", false)]
+    [InlineData("Nguyễn\tAn", false)]
+    [InlineData("Nguyễn\nAn", false)]
+    [InlineData("   ", false)]
+    public void Person_name_needs_letters(string value, bool valid) =>
+        Assert.Equal(valid, RequestRules.IsPersonName(value));
+
+    [Theory]
+    [InlineData("Kho CFS 1", true)]
+    [InlineData("Kế toán & Tài chính", true)]
+    [InlineData("Vận hành/Khai thác (ca 2)", true)]
+    [InlineData("12345", false)]
+    [InlineData("@@@", false)]
+    [InlineData("---", false)]
+    [InlineData("Kho#1", false)]
+    [InlineData("Kho 😀", false)]
+    public void Department_needs_a_letter(string value, bool valid) =>
+        Assert.Equal(valid, RequestRules.IsDepartment(value));
+
+    [Theory]
+    [InlineData("NV001", true)]
+    [InlineData("nv.an", true)]
+    [InlineData("CFS-01_A", true)]
+    [InlineData("7", true)]
+    [InlineData(".", false)]
+    [InlineData("-NV", false)]
+    [InlineData("NV01.", false)]
+    [InlineData("NV 01", false)]
+    [InlineData("NVĐ01", false)]
+    public void Code_starts_and_ends_with_a_letter_or_digit(string value, bool valid) =>
+        Assert.Equal(valid, RequestRules.IsCode(value, 32));
+
+    [Theory]
+    [InlineData("  Kho   CFS  ", "Kho CFS")]
+    [InlineData("Nguyễn	Văn", "Nguyễn Văn")]
+    public void Text_is_trimmed_joined_and_composed(string value, string cleaned) =>
+        Assert.Equal(cleaned, RequestRules.CleanText(value));
+
+    [Theory]
+    [InlineData("", "Nhập họ tên")]
+    [InlineData("A", "ít nhất 2 chữ cái")]
+    public void Person_name_messages_separate_empty_from_invalid(string value, string message)
+    {
+        var validator = new InlineValidator<NameHolder>();
+        validator.RuleFor(x => x.Value).PersonName();
+        Assert.Contains(message, Assert.Single(validator.Validate(new NameHolder(value)).Errors).ErrorMessage);
+    }
+
+    private sealed record Holder(string? Value);
+    private sealed record NameHolder(string Value);
 
     [Theory]
     [InlineData(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, ".png")]

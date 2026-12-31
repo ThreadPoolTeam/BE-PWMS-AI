@@ -10,8 +10,8 @@ internal sealed class CreateAdminValidator : AbstractValidator<CreateAdminReques
     public CreateAdminValidator()
     {
         RuleFor(r => r.Email).Email();
-        RuleFor(r => r.EmployeeCode).Identifier(32);
-        RuleFor(r => r.FullName).Text(150);
-        RuleFor(r => r.Department).Text(100);
+        RuleFor(r => r.EmployeeCode).EmployeeCode();
+        RuleFor(r => r.FullName).PersonName();
+        RuleFor(r => r.Department).Department();
     }
 }

@@ -55,6 +55,18 @@ Lỗi 5xx ghi kiểu exception, stack trace, SQLSTATE và tên constraint nếu 
 
 Đổi hoặc bỏ field, route, `code` đang dùng thì báo người làm frontend trước. Xem trạng thái lần import cần quyền `USER_MANAGE` và phải là người tạo lần import hoặc có thêm `ROLE_MANAGE`. Danh sách phân trang trả `{ items, totalCount, page, pageSize }`, với `pageSize` từ 1 đến 200. Mỗi API danh sách có record filter riêng nhận từ query: gộp nhiều điều kiện là phép và, lặp lại một điều kiện (`roleId=a&roleId=b`) là phép hoặc, bỏ trống là không lọc, `from` và `to` tính cả hai đầu, gửi kèm múi giờ. `sort` nhận tên một cột cho phép, thêm `-` phía trước để giảm dần; tên khác trả 422, bỏ trống là thứ tự mặc định. Tìm theo tên, bộ phận và lý do không phân biệt hoa thường và dấu tiếng Việt. Nhật ký tra cứu tối đa 366 ngày mỗi yêu cầu và xuất tối đa 10.000 dòng. Thống kê ngày dùng múi giờ Việt Nam.
 
+## Thông tin tài khoản
+
+Tạo, sửa, nhập Excel tài khoản và tạo quản trị viên đầu tiên dùng chung quy tắc trong `RequestRules`. Mỗi ô báo câu riêng cho để trống, quá dài và sai dạng.
+
+| Trường | Quy tắc | Lưu |
+|---|---|---|
+| `fullName` | Bắt buộc, tối đa 150 ký tự. Chữ cái mọi ngôn ngữ, khoảng trắng và `' ’ - .`, mở đầu bằng chữ cái, ít nhất 2 chữ cái | Bỏ khoảng trắng thừa, dạng NFC |
+| `department` | Bắt buộc, tối đa 100 ký tự. Chữ cái, số, khoảng trắng và `& - / . , ( )`, ít nhất 1 chữ cái | Bỏ khoảng trắng thừa, dạng NFC |
+| `employeeCode` | Bắt buộc, tối đa 32 ký tự. Chữ không dấu, số và `. _ -`, mở đầu và kết thúc bằng chữ hoặc số. Mã vai trò dùng cùng quy tắc, tối đa 64 ký tự | Bỏ khoảng trắng đầu cuối |
+| `email` | Bắt buộc, tối đa 254 ký tự | Bỏ khoảng trắng đầu cuối |
+| `phoneNumber` | Không bắt buộc. Số di động hoặc cố định có thật theo dữ liệu libphonenumber. Không có mã nước thì hiểu là số Việt Nam. Chỉ nhận số, khoảng trắng, `- ( )` và `+` ở đầu, tối đa 32 ký tự | Dạng quốc tế E.164, ví dụ `+84905123456`. API trả về dạng này |
+
 ## Cấu hình bảo mật
 
 `PUT /security-settings` nhận `{ version, value, reason }`. `reason` bắt buộc, tối đa 500 ký tự. Khôi phục bản cũ tạo phiên bản mới. Chính sách mật khẩu áp dụng ở lần đổi/đặt tiếp theo. Cửa sổ khóa áp dụng ở lần đăng nhập tiếp theo. Hạn nhàn rỗi áp dụng ở lần tạo hoặc xoay refresh token tiếp theo. Hạn tuyệt đối được cố định khi tạo phiên.

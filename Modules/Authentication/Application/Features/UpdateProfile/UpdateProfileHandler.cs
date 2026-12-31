@@ -11,7 +11,7 @@ internal sealed class UpdateProfileHandler(IIdentityAccounts accounts, IUserDire
             var now = clock.GetUtcNow();
             var user = await accounts.RequireActor(actor, now, token);
             if (user.Version != request.Version) throw Errors.StaleVersion();
-            var phoneNumber = RequestRules.Optional(request.PhoneNumber);
+            var phoneNumber = RequestRules.StoredPhone(request.PhoneNumber);
             var changed = user.PhoneNumber != phoneNumber;
             var before = new { hasPhone = user.PhoneNumber is not null };
             user.PhoneNumber = phoneNumber;

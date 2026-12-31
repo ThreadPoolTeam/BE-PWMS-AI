@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -39,7 +40,10 @@ internal static class ContractAssert
     public static void Vietnamese(string? value)
     {
         Assert.False(string.IsNullOrWhiteSpace(value));
-        Assert.Matches("[ăâđêôơưĂÂĐÊÔƠƯàảãáạèẻẽéẹìỉĩíịòỏõóọùủũúụỳỷỹýỵ]", value.Normalize(NormalizationForm.FormC));
+        // Any tone or vowel mark, or đ. A fixed list of letters missed ones like the ậ in "Nhập email".
+        var letters = value!.Normalize(NormalizationForm.FormD);
+        Assert.True(letters.Any(c => CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) ||
+            letters.Contains('đ') || letters.Contains('Đ'), $"Not Vietnamese: {value}");
         Assert.DoesNotMatch("(?i)must be|is required|invalid value|unexpected character|could not be converted", value);
     }
 

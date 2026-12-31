@@ -102,9 +102,9 @@ internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries querie
         string? phoneNumber, bool isActive, DateTimeOffset now)
     {
         var user = new User { Id = Guid.CreateVersion7(), EmployeeCode = employeeCode.Trim(),
-            NormalizedEmployeeCode = queries.NormalizeName(employeeCode), FullName = fullName.Trim(),
-            Department = department.Trim(), Email = email.Trim(), NormalizedEmail = queries.NormalizeEmail(email),
-            PhoneNumber = RequestRules.Optional(phoneNumber), PasswordHash = string.Empty, IsActive = isActive,
+            NormalizedEmployeeCode = queries.NormalizeName(employeeCode), FullName = RequestRules.CleanText(fullName),
+            Department = RequestRules.CleanText(department), Email = email.Trim(), NormalizedEmail = queries.NormalizeEmail(email),
+            PhoneNumber = RequestRules.StoredPhone(phoneNumber), PasswordHash = string.Empty, IsActive = isActive,
             CreatedAt = now, UpdatedAt = now };
         db.Users.Add(user);
         return user;
