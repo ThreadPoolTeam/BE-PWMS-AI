@@ -16,6 +16,9 @@ internal static partial class SuccessCases
             case "/users/{id}/unlock":
                 await api.Sql("UPDATE iam.users SET lockout_end=now()+interval '10 minutes',access_failed_count=5 WHERE id=@id", id);
                 break;
+            case "/users/{id}/reset-two-step":
+                await api.Sql("INSERT INTO iam.authenticator_apps (user_id,protected_secret,created_at) VALUES (@id,'unused',now())", id);
+                goto case "/users/{id}/revoke-sessions";
             case "/users/{id}/deactivate":
             case "/users/{id}/revoke-sessions":
                 using (await env.Login("contractstaff")) { }
@@ -108,6 +111,12 @@ internal static partial class SuccessCases
                 User(view, env.UserId, 2);
                 Assert.Equal(System.Text.Json.JsonValueKind.Null, view.GetProperty("lockoutEnd").ValueKind);
                 Assert.Equal(true, await api.Sql("SELECT lockout_end IS NULL AND access_failed_count=0 FROM iam.users WHERE id=@id", id));
+                break;
+            case (_, "/users/{id}/reset-two-step"):
+                User(view, env.UserId, 2);
+                Assert.False(view.GetProperty("hasAuthenticatorApp").GetBoolean());
+                Assert.Equal(0L, await api.Sql("SELECT count(*) FROM iam.authenticator_apps"));
+                Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.user_sessions WHERE user_id=@id AND revoked_at IS NOT NULL", id));
                 break;
             case (_, "/users/{id}/revoke-sessions"):
                 Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.user_sessions WHERE user_id=@id AND revoked_at IS NOT NULL", id));

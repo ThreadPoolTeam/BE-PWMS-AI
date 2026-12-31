@@ -13,6 +13,7 @@ internal interface IIdentityAccounts
     Task<User?> LockUserByEmail(string normalizedEmail, CancellationToken ct);
     Task<User> RequireActor(OperationContext actor, DateTimeOffset now, CancellationToken ct);
     Task<string[]> UserPermissions(Guid userId, CancellationToken ct, bool includeInactive = false);
+    Task<AdministratorAccess[]> Administrators(CancellationToken ct);
     Task<SecurityPolicy> Policy(CancellationToken ct);
     string NormalizeName(string value);
     string NormalizeEmail(string value);

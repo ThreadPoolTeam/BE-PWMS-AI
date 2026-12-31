@@ -79,6 +79,6 @@ public abstract partial class EndpointContract
         .Select(p => Secret(p.Key, p.Value)).Where(value => value is not null).Cast<string>();
 
     private static string? Secret(string key, JsonNode? value) =>
-        key is "otp" or "password" or "newPassword" or "currentPassword" or "confirmPassword" or "resetToken"
+        key is "otp" or "code" or "password" or "newPassword" or "currentPassword" or "confirmPassword" or "resetToken"
         && value is JsonValue token && token.TryGetValue<string>(out var text) ? text : null;
 }

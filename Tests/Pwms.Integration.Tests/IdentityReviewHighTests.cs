@@ -15,7 +15,7 @@ public sealed class IdentityReviewHighTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(HttpStatusCode.OK, (await proven.Login("staff")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await other.Login("staff")).StatusCode);
         var mail = await api.Mail.WaitFor("staff@example.test", "Mã xác thực email");
-        var otp = Regex.Match(mail, @"\b[0-9]{6}\b").Value;
+        var otp = TestBrowser.MailedCode(mail);
         Assert.Equal(HttpStatusCode.NoContent,
             (await proven.Write(HttpMethod.Post, "/auth/email-verification/confirm", new { otp })).StatusCode);
         await TestBrowser.Code(await other.Get("/profile"), 401, "UNAUTHENTICATED");
@@ -38,7 +38,7 @@ public sealed class IdentityReviewHighTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(HttpStatusCode.OK, (await browser.Login("staff")).StatusCode);
         const string email = "staff@example.test";
         Assert.Equal(HttpStatusCode.NoContent, (await anonymous.Write(HttpMethod.Post, "/auth/forgot-password", new { email })).StatusCode);
-        var otp = Regex.Match(await api.Mail.WaitFor(email, "Mã đặt lại"), @"\b[0-9]{6}\b").Value;
+        var otp = TestBrowser.MailedCode(await api.Mail.WaitFor(email, "Mã đặt lại"));
         const string freshPassword = "Fresh-Warehouse-72";
         Assert.Equal(HttpStatusCode.NoContent, (await browser.Write(HttpMethod.Put, "/profile/password",
             new { currentPassword = TestBrowser.Password, newPassword = freshPassword, confirmPassword = freshPassword })).StatusCode);

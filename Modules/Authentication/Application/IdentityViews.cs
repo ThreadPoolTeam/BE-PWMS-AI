@@ -6,7 +6,8 @@ namespace Authentication.Application;
 public sealed record AssignedRole(Guid Id, string Code, string Name, bool IsActive);
 public sealed record UserView(Guid Id, string Email, string EmployeeCode, string FullName,
     string Department, string? PhoneNumber, bool HasAvatar, bool IsActive, bool IsActivated, DateTimeOffset? LockoutEnd,
-    string? DeactivationReason, int Version, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, AssignedRole[] Roles, bool EmailConfirmed, string? InvitationStatus)
+    string? DeactivationReason, int Version, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, AssignedRole[] Roles, bool EmailConfirmed, string? InvitationStatus,
+    bool HasAuthenticatorApp)
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string[]? Permissions { get; init; }

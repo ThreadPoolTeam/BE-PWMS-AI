@@ -3,6 +3,12 @@ namespace Authentication.Application;
 public static class IdentityCodes
 {
     public const string InvalidCredentials = "INVALID_CREDENTIALS";
+    public const string AccountLocked = "ACCOUNT_LOCKED";
+    public const string AccountDeactivated = "ACCOUNT_DEACTIVATED";
+    public const string TooManyFailures = "TOO_MANY_FAILURES";
+    public const string TurnstileFailed = "TURNSTILE_FAILED";
+    public const string MfaRequired = "MFA_REQUIRED";
+    public const string InvalidLoginStep = "LOGIN_STEP_INVALID";
     public const string InvalidRefresh = "INVALID_REFRESH_TOKEN";
     public const string InvalidReset = "INVALID_RESET_TOKEN";
     public const string LastAdmin = "LAST_ADMIN";

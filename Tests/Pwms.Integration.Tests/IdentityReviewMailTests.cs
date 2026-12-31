@@ -96,7 +96,7 @@ public sealed class IdentityReviewMailTests(PostgresFixture postgres) : IClassFi
         await WaitForState(api, "SENT", 2);
         Assert.Equal(1, api.Mail.Count("Mã đặt lại"));
         var retried = await api.Mail.WaitFor("staff@example.test", "Mã đặt lại");
-        Assert.Equal(Regex.Match(firstBody!, @"\b[0-9]{6}\b").Value, Regex.Match(retried, @"\b[0-9]{6}\b").Value);
+        Assert.Equal(TestBrowser.MailedCode(firstBody!), TestBrowser.MailedCode(retried));
         Assert.Equal(5L, await api.Sql("SELECT count(*) FROM iam.email_otps WHERE purpose='RESET_PASSWORD'"));
     }
 
@@ -143,7 +143,7 @@ public sealed class IdentityReviewMailTests(PostgresFixture postgres) : IClassFi
             """, ("user", owner));
         using var browser = api.Browser();
         await TestBrowser.Code(await browser.Write(HttpMethod.Post, "/auth/forgot-password/verify-otp",
-            new { email = "staff@example.test", otp = "123456" }), 422, "OTP_INVALID_OR_EXPIRED");
+            new { email = "staff@example.test", otp = "A7K2-M9PQ" }), 422, "OTP_INVALID_OR_EXPIRED");
         Assert.Equal(true, await api.Sql("SELECT invalidated_at IS NOT NULL FROM iam.email_otps WHERE user_id=@id", ("id", owner)));
     }
 

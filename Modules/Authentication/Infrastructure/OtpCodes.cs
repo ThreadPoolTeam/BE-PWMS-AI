@@ -12,7 +12,8 @@ using Pwms.Persistence.Outbox;
 
 namespace Authentication.Infrastructure;
 
-internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider protection, IOutbox outbox, TimeProvider clock, ILogger<OtpCodes> logger) : IIdentityOtp
+internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider protection, IOutbox outbox, ISecurityAlerts alerts, IdentityQueries queries,
+    TimeProvider clock, ILogger<OtpCodes> logger) : IIdentityOtp
 {
     public const string VerificationRequested = "EMAIL_VERIFICATION_REQUESTED";
     private readonly IDataProtector _protector = protection.CreateProtector("PWMS.EmailOtp.v1");
@@ -53,11 +54,13 @@ internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider pro
         if (await NextIssue(user.Id, purpose, now, ct) > now) return null;
 
         await Invalidate(user.Id, now, ct, purpose);
-        var code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
+        var code = purpose == EmailOtp.ResetPassword ? MailCode.New()
+            : RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
         var expiresAt = now.AddMinutes(10);
         db.Otps.Add(new EmailOtp { UserId = user.Id, Purpose = purpose, DeliveryId = deliveryId, CreatedAt = now,
             ExpiresAt = expiresAt, ProtectedCode = _protector.Protect(code) });
         await db.SaveChangesAsync(ct);
+        if (purpose == EmailOtp.ResetPassword) await ReportManyResets(user, now, ct);
         return (code, expiresAt);
     }
 
@@ -67,12 +70,14 @@ internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider pro
         var code = await db.Otps.Where(x => x.UserId == owner && x.Purpose == purpose && x.InvalidatedAt == null)
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).FirstOrDefaultAsync(ct);
         var now = clock.GetUtcNow();
-        var validInput = RequestRules.IsOtp(input?.Trim());
-        var dummy = _protector.Protect("000000");
+        var isReset = purpose == EmailOtp.ResetPassword;
+        var entered = isReset ? MailCode.Read(input) : RequestRules.IsOtp(input?.Trim()) ? input!.Trim() : null;
+        var filler = new string('0', isReset ? MailCode.Length : 6);
+        var dummy = _protector.Protect(filler);
         var candidate = code is not null && code.IsUsable(now) ? ReadCode(code, now) : null;
         var expected = candidate ?? _protector.Unprotect(dummy);
         var matches = CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected),
-            Encoding.ASCII.GetBytes(validInput ? input!.Trim() : "000000"));
+            Encoding.ASCII.GetBytes(entered ?? filler));
         if (code is null || candidate is null)
         {
             if (code?.InvalidatedAt is not null) await db.SaveChangesAsync(ct);
@@ -80,10 +85,10 @@ internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider pro
             return false;
         }
 
-        if (validInput && matches) code.InvalidatedAt = now;
+        if (entered is not null && matches) code.InvalidatedAt = now;
         else code.Fail(now);
         await db.SaveChangesAsync(ct);
-        return validInput && matches;
+        return entered is not null && matches;
     }
 
     public Task Invalidate(Guid userId, DateTimeOffset now, CancellationToken ct, string? purpose = null) =>
@@ -114,6 +119,16 @@ internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider pro
         }
     }
 
+    private async Task ReportManyResets(User user, DateTimeOffset now, CancellationToken ct)
+    {
+        var policy = await queries.Policy(ct);
+        var issued = await db.Otps.CountAsync(x => x.UserId == user.Id && x.Purpose == EmailOtp.ResetPassword &&
+            x.CreatedAt > now.AddDays(-1), ct);
+        if (issued >= policy.ResetCodesAlertCount)
+            await alerts.Raise(SecurityAlert.ResetCodes,
+                $"{NoticeText.Account(user)} đã nhận {issued} mã đặt lại mật khẩu trong 24 giờ.", policy, ct);
+    }
+
     private async Task<DateTimeOffset> NextIssue(Guid userId, string purpose, DateTimeOffset now, CancellationToken ct)
     {
         var recent = await db.Otps.AsNoTracking().Where(x =>
@@ -124,8 +139,6 @@ internal sealed class OtpCodes(IdentityDbContext db, IDataProtectionProvider pro
         var hourlyLimitEnds = recent.Length == 5 ? recent[^1].AddHours(1) : now;
         return cooldownEnds > hourlyLimitEnds ? cooldownEnds : hourlyLimitEnds;
     }
-
-
 }
 
 internal sealed record UserMailRequest(Guid UserId, string TraceId);

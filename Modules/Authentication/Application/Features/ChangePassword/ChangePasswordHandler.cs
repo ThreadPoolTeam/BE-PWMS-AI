@@ -5,7 +5,7 @@ using Pwms.Persistence;
 namespace Authentication.Application.Features.ChangePassword;
 
 internal sealed class ChangePasswordHandler(IIdentityAccounts accounts, IUnitOfWork unit, IIdentityAudit audit,
-    IIdentitySessions sessions, IIdentityPasswords passwords, IIdentityOtp codes, TimeProvider clock) : IChangePassword
+    IIdentitySessions sessions, IIdentityPasswords passwords, IIdentityOtp codes, ITwoStepStore twoStep, PasswordNotice notice, TimeProvider clock) : IChangePassword
 {
     public async Task Execute(ChangePasswordRequest request, OperationContext actor, CancellationToken ct)
     {
@@ -39,8 +39,10 @@ internal sealed class ChangePasswordHandler(IIdentityAccounts accounts, IUnitOfW
             await passwords.Change(user, request.NewPassword, request.ConfirmPassword, policy, now, token);
             user.Touch(now);
             await sessions.Revoke(user.Id, now, "PASSWORD_CHANGED", token, actor.SessionId);
+            await twoStep.Forget(user.Id, now, token);
             await accounts.Save(token);
             await audit.Write(actor, "PASSWORD_CHANGED", "USER", user.Id, token);
+            await notice.Send(user, "thay đổi", actor, now, token);
             return true;
         }, ct);
         if (!changed) throw new AppException(422, IdentityCodes.InvalidCurrentPassword, "Mật khẩu hiện tại không đúng",

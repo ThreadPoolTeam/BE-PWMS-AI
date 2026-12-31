@@ -29,7 +29,7 @@ public sealed class IdentityReviewBoundaryTests(PostgresFixture postgres) : ICla
         using var browser = api.Browser();
         Assert.Equal(HttpStatusCode.NoContent,
             (await browser.Write(HttpMethod.Post, "/auth/forgot-password", new { email = $" {email} " })).StatusCode);
-        var otp = Regex.Match(await api.Mail.WaitFor(email, "Mã đặt lại"), @"\b[0-9]{6}\b").Value;
+        var otp = TestBrowser.MailedCode(await api.Mail.WaitFor(email, "Mã đặt lại"));
         var verification = await browser.Write(HttpMethod.Post, "/auth/forgot-password/verify-otp", new { email = $" {email} ", otp });
         Assert.Equal(HttpStatusCode.OK, verification.StatusCode);
         var secret = (await TestBrowser.Json(verification)).GetProperty("resetToken").GetString();

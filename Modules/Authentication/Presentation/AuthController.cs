@@ -39,11 +39,21 @@ public sealed class AuthController : IdentityController
 
     [HttpPost("login")]
     [AllowAnonymous, AllowAccountSetup, EnableRateLimiting(AuthenticationModule.LoginLimit)]
+    [EndpointDescription("Trả MFA_REQUIRED kèm method khi mật khẩu đúng nhưng còn bước 2. Chưa có phiên cho đến khi bước 2 xong.")]
     [ProducesResponseType<LoginResponse>(200)]
+    [ProducesResponseType<ProblemDetails>(423)]
+    [ProducesResponseType<ProblemDetails>(503)]
     public async Task<LoginResponse> Login(LoginRequest request, [FromServices] ILogin handler, CancellationToken ct)
     {
-        var grant = await handler.Execute(request, Actor, ct);
         NoStore();
+        var result = await handler.Execute(request, LoginCookies.Read(Request), Actor, ct);
+        if (result.Pending is { } pending)
+        {
+            LoginCookies.WriteChallengeOnResponse(HttpContext, pending);
+            throw new Errors.MfaRequired(pending);
+        }
+
+        var grant = result.Grant!;
         await SessionCookies.Write(HttpContext, grant);
         return new LoginResponse(grant.EmailConfirmed, grant.AccessExpiresAt);
     }
@@ -74,6 +84,7 @@ public sealed class AuthController : IdentityController
     [HttpPost("forgot-password")]
     [AllowAnonymous, AllowAccountSetup, SilentValidationFailure]
     [ProducesResponseType(204)]
+    [ProducesResponseType<ProblemDetails>(503)]
     public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest request, [FromServices] IForgotPassword handler,
         CancellationToken ct)
     {

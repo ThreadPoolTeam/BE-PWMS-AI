@@ -14,14 +14,26 @@
 - Request ghi có header `X-CSRF-TOKEN`. Lấy `{ requestToken }` từ `GET /api/v1/auth/antiforgery`. Lấy lại CSRF token sau đăng nhập, đăng xuất, refresh và khi cookie truy cập đã hết hạn trước khi gọi refresh.
 - `POST /auth/refresh` xoay refresh token. Mã `REFRESH_ALREADY_ROTATED` chỉ áp dụng trong 10 giây cho token liền trước token hiện hành. Dùng lại token đã xoay ngoài trường hợp đó sẽ thu hồi phiên.
 - `POST /auth/logout` trả 204 và xóa cả hai cookie kể cả khi không còn phiên, miễn là request có CSRF hợp lệ.
-- Lấy người thực hiện từ phiên. Đăng nhập bằng email và mật khẩu. Email hoặc mật khẩu sai, tài khoản chưa đặt mật khẩu, bị khóa đăng nhập hoặc ngưng hoạt động cùng trả `INVALID_CREDENTIALS`.
+- Lấy người thực hiện từ phiên. Đăng nhập bằng email và mật khẩu. Email hoặc mật khẩu sai và tài khoản chưa đặt mật khẩu cùng trả `401 INVALID_CREDENTIALS`.
+- Đủ số lần sai thì trả `423 ACCOUNT_LOCKED` kèm `Retry-After`, kể cả lần sai gây khóa và lần sau đó nhập đúng mật khẩu. Email không có tài khoản cũng đếm và khóa như vậy, để không lộ email nào tồn tại.
+- `401 ACCOUNT_DEACTIVATED` chỉ trả khi nhập đúng mật khẩu, hoặc khi refresh phiên bị ngắt do tài khoản ngưng hoạt động.
+- Mỗi địa chỉ IP (IPv6 tính theo mạng `/64`) sai quá `ipFailedLoginLimit` lần trong 1 giờ thì bị chặn mọi tài khoản và nhận `429 TOO_MANY_FAILURES` kèm `Retry-After`. Đăng nhập đúng không xóa số đếm này.
+- `POST /auth/login` và `POST /auth/forgot-password` nhận `turnstileToken`. Cloudflare không chấp nhận thì trả `422 TURNSTILE_FAILED`. Ba lần liên tiếp không gọi được Cloudflare thì tạm bỏ qua bước này, dùng `ipFailedLoginLimitWithoutTurnstile` và thử lại mỗi phút. Hai lần lỗi đầu trả 503.
+- Đăng nhập bước 2: đúng mật khẩu thì trả `403 MFA_REQUIRED` kèm `method` và `expiresAt`, đồng thời đặt cookie `__Secure-pwms-login` (HttpOnly, 10 phút). Đây chưa phải phiên. Sai cookie hoặc hết hạn trả `401 LOGIN_STEP_INVALID`, đăng nhập lại từ đầu.
+  - `EMAIL`, cho người không có quyền quản trị: gửi mã trong thư tới `POST /auth/login/verify`. `rememberDevice: true` bỏ qua bước này 30 ngày trên trình duyệt đó, cho riêng tài khoản đó. Đổi mật khẩu, đổi email hoặc ngưng tài khoản thì phải nhập mã lại.
+  - `APP`, cho người có quyền trong `Access.AdministrativePermissions`: gửi mã 6 số trong ứng dụng xác thực, hoặc một mã khôi phục, tới `POST /auth/login/verify`. Lần nào cũng phải nhập.
+  - `APP_SETUP`, khi quản trị viên chưa cài ứng dụng: gửi mã trong thư tới `POST /auth/login/authenticator` để nhận `setupUri` (vẽ mã QR) và `secret`, rồi gửi mã 6 số tới `POST /auth/login/authenticator/confirm`. Kết quả có 10 `recoveryCodes`, chỉ trả một lần.
+  - `POST /auth/login/resend-code` gửi lại mã trong thư, tối đa một mã mỗi phút và 5 mã mỗi giờ. Mã sai trả `422 OTP_INVALID_OR_EXPIRED` và tính là một lần đăng nhập sai.
+  - Người chưa xác thực email và không có quyền quản trị vẫn đăng nhập rồi xác thực email như trước.
+- `POST /users/{id}/reset-two-step` xóa ứng dụng xác thực của người khác, không dùng được cho chính mình. Người vừa có quyền quản trị đầu tiên bị ngắt các phiên cũ để đăng nhập lại bằng ứng dụng.
+- Chủ tài khoản nhận thư khi mật khẩu thay đổi và khi tài khoản bị khóa (tối đa một thư mỗi ngày). Quản trị viên hệ thống và `pwms.ai.system@gmail.com` nhận thư cảnh báo khi: nhiều tài khoản bị khóa, IP bị chặn, nhiều mã đặt lại mật khẩu, quyền quản trị hoặc cấu hình bảo mật thay đổi, đặt lại xác thực 2 bước, Turnstile mất hoặc có lại kết nối. Cảnh báo cùng loại được gộp theo `alertGroupingMinutes`, trừ thay đổi quyền, cấu hình và xác thực 2 bước thì gửi ngay từng lần.
 - Khóa tạm khi đăng nhập áp dụng cho lần đăng nhập mới. Năm lần nhập sai mật khẩu hiện tại trong 15 phút khi tự đổi mật khẩu sẽ thu hồi phiên đã thực hiện thao tác.
 - Không cấp mật khẩu tạm. Thư tạo tài khoản chứa liên kết `<LoginUrl>#activation=<token>`, dùng một lần trong 72 giờ. Người dùng đặt mật khẩu qua `POST /auth/reset-password`, đồng thời email được xác thực. Gửi lại thư thì liên kết cũ hết hiệu lực. Token nằm sau `#` nên không vào log của máy chủ hay proxy.
 - Email bị quản trị viên đổi thì lần đăng nhập sau phải xác thực bằng OTP. Trước khi xác thực, phiên chỉ dùng được các endpoint có `AllowAccountSetup`, và email đó không nhận được OTP quên mật khẩu. Email cũ nếu đã xác thực thì nhận thư báo thay đổi, không kèm mã hay liên kết. `PUT /users/{id}` bắt buộc có `reason` khi đổi email, còn `PUT /users/{id}/roles` luôn bắt buộc. `reason` tối đa 500 ký tự và được ghi vào nhật ký.
 - `GET /auth/password-policy` trả `{ minLength }` theo cấu hình đang dùng, không cần đăng nhập, để màn đặt mật khẩu hướng dẫn đúng. Các giá trị cấu hình khác chỉ người có quyền `CONFIG_MANAGE` đọc được.
-- Mật khẩu không được chứa phần trước `@` của email khi phần này có từ 4 ký tự.
-- Email cần tên miền đầy đủ, chỉ dùng ký tự ASCII và tối đa 254 ký tự. Số điện thoại không bắt buộc. Khi nhập phải có 10 hoặc 11 số bắt đầu bằng `0`, hoặc `+` kèm mã quốc gia với tổng 8 đến 15 số. Cho phép khoảng trắng, gạch nối và ngoặc tròn.
-- `POST /auth/forgot-password` luôn trả 204 cho yêu cầu có JSON hợp lệ. Bước xác thực OTP cấp reset token dùng một lần trong 10 phút. OTP dùng 6 chữ số, hạn 10 phút, sai 5 lần thì mã bị hủy, tối đa một mã mỗi phút và 5 mã mỗi giờ cho từng mục đích. OTP dùng riêng theo mục đích. Khi gửi lại OTP xác thực email sớm hơn giới hạn, API trả `429 TOO_MANY_REQUESTS` kèm `Retry-After`. Tài khoản chưa đặt mật khẩu lần đầu không nhận OTP quên mật khẩu, quản trị viên gửi lại thư tạo tài khoản. Yêu cầu gửi OTP quên mật khẩu vẫn trả 204 khi vượt giới hạn.
+- Mật khẩu không được chứa phần trước `@` của email khi phần này có từ 4 ký tự, và không được là mật khẩu phổ biến như `Password123` hay `Matkhau@2026`.
+- Email cần tên miền đầy đủ và chỉ dùng ký tự ASCII. Quy tắc từng ô ở mục "Thông tin tài khoản".
+- `POST /auth/forgot-password` trả 204 cho mọi email, kể cả email không tồn tại. Bước xác thực OTP cấp reset token dùng một lần trong 10 phút. Mã đặt lại mật khẩu và mã đăng nhập có 8 ký tự, viết trong thư dạng `A7K2-M9PQ`, không phân biệt hoa thường, dấu cách và gạch nối. Mã xác thực email có 6 chữ số. Các mã có hạn 10 phút, sai 5 lần thì mã bị hủy, tối đa một mã mỗi phút và 5 mã mỗi giờ cho từng mục đích. OTP dùng riêng theo mục đích. Khi gửi lại OTP xác thực email sớm hơn giới hạn, API trả `429 TOO_MANY_REQUESTS` kèm `Retry-After`. Tài khoản chưa đặt mật khẩu lần đầu không nhận OTP quên mật khẩu, quản trị viên gửi lại thư tạo tài khoản. Yêu cầu gửi OTP quên mật khẩu vẫn trả 204 khi vượt giới hạn.
 - Tệp dùng `multipart/form-data` với trường `file`. Dung lượng tệp tối đa 2 MB. Giới hạn HTTP cho multipart là 10 MB. Import cho phép tối đa 500 người và 20 MB sau giải nén, với nhiều mã vai trò cách nhau bằng dấu `;`. `dryRun` mặc định là `true`.
 
 ## Mã trả về
@@ -41,6 +53,7 @@
 | Tệp hoặc request vượt kích thước | 413 |
 | Định dạng request hoặc tệp không được hỗ trợ | 415 |
 | Dữ liệu không hợp lệ hoặc vượt giới hạn nghiệp vụ | 422 |
+| Tài khoản tạm khóa, có `Retry-After` | 423 `ACCOUNT_LOCKED` |
 | Quá giới hạn tần suất, có `Retry-After` | 429 |
 | Lỗi hệ thống | 500 |
 | Phản hồi từ dịch vụ phụ thuộc không hợp lệ | 502 `BAD_GATEWAY` |
@@ -82,3 +95,13 @@ Thay đổi tài khoản hoặc vai trò bị từ chối với `409 LAST_ADMIN`
 | `lockoutMinutes` | 15 | 15–60 phút |
 | `sessionIdleMinutes` | 30 | 1–30 phút |
 | `sessionMaxHours` | 12 | 1–12 giờ |
+| `ipFailedLoginLimit` | 100 | 30–500 lần sai mỗi IP trong 1 giờ |
+| `ipFailedLoginLimitWithoutTurnstile` | 30 | 10–100, không lớn hơn mức trên |
+| `ipBlockMinutes` | 15 | 5–60 phút |
+| `skipTurnstile` | `false` | bật khi Cloudflare gặp sự cố |
+| `lockedAccountsAlertCount` | 5 | 3–50 tài khoản |
+| `lockedAccountsAlertWindowMinutes` | 15 | 5–60 phút |
+| `resetCodesAlertCount` | 10 | 5–50 mã mỗi ngày cho một tài khoản |
+| `alertGroupingMinutes` | 30 | 15–240 phút |
+
+Tám trường cuối không bắt buộc. Bỏ trống thì giữ giá trị đang dùng. Khôi phục bản cũ chưa có các trường này thì chúng về mặc định.

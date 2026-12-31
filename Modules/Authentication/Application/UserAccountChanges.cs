@@ -4,7 +4,7 @@ using Pwms.Persistence;
 namespace Authentication.Application;
 
 internal sealed class UserAccountChanges(IIdentityAccounts accounts, IUserDirectory directory, IAdminGuard guard,
-    IIdentityAudit audit, IUnitOfWork unit, TimeProvider clock)
+    IIdentityAudit audit, AdministratorChanges administrators, IUnitOfWork unit, TimeProvider clock)
 {
     public Task<UserView> Execute(Guid id, int version, OperationContext actor, string action, string? reason,
         Func<User, HashSet<string>, DateTimeOffset, CancellationToken, Task<object?>> update, CancellationToken ct) =>
@@ -12,6 +12,7 @@ internal sealed class UserAccountChanges(IIdentityAccounts accounts, IUserDirect
         {
             var grants = await guard.Enter(actor, Access.UserManage, token);
             var user = await guard.TargetUser(id, version, grants, token);
+            var administratorsBefore = await administrators.Snapshot(token);
             var before = UserAuditSnapshot.Capture(user);
             var now = clock.GetUtcNow();
             var change = await update(user, grants, now, token);
@@ -20,6 +21,7 @@ internal sealed class UserAccountChanges(IIdentityAccounts accounts, IUserDirect
             await guard.RequireAdministrator(token);
             await audit.Write(actor, action, "USER", user.Id, token, before,
                 new { user = UserAuditSnapshot.Capture(user), change }, reason?.Trim());
+            await administrators.Report(administratorsBefore, actor, token);
             return await directory.Get(user.Id, token);
         }, ct);
 }
