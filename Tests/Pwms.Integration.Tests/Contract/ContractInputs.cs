@@ -11,7 +11,7 @@ internal sealed partial class ContractEnvironment
         (_, "/auth/forgot-password/verify-otp") => Parse(new { email = "contractstaff@example.test", otp = ContractAssert.MailCode }),
         (_, "/auth/login/verify") => Parse(new { code = ContractAssert.MailCode, rememberDevice = false }),
         (_, "/auth/login/authenticator") => Parse(new { code = ContractAssert.MailCode }),
-        (_, "/auth/login/authenticator/confirm") => Parse(new { code = ContractAssert.Otp }),
+        (_, "/auth/login/authenticator/confirm" or "/auth/two-step/recovery-codes") => Parse(new { code = ContractAssert.Otp }),
         (_, "/auth/reset-password") => Parse(new { resetToken = ContractAssert.InvalidToken,
             newPassword = ContractAssert.NewPassword, confirmPassword = ContractAssert.NewPassword }),
         (_, "/auth/email-verification/confirm") => Parse(new { otp = ContractAssert.Otp }),

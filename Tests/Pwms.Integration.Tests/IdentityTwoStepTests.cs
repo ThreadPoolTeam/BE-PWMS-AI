@@ -242,6 +242,118 @@ public sealed class IdentityTwoStepTests(PostgresFixture postgres) : IClassFixtu
         await RequireStep(staff, Staff, "APP_SETUP");
     }
 
+    [Fact]
+    public async Task Staff_see_and_forget_their_own_remembered_devices()
+    {
+        await using var env = await Start();
+        using var first = env.Browser();
+        await RequireStep(first, Staff, "EMAIL");
+        await ContractAssert.Success(await Verify(first, await Code(env, Staff), remember: true), 200);
+        env.Identity.Clock.Advance(TimeSpan.FromMinutes(2));
+        using var second = env.Browser();
+        await RequireStep(second, Staff, "EMAIL");
+        await ContractAssert.Success(await Verify(second, await Code(env, Staff, 2), remember: true), 200);
+        await env.Identity.SeedUser("colleague", "WAREHOUSE_STAFF");
+        using var colleague = env.Browser();
+        await RequireStep(colleague, "colleague", "EMAIL");
+        await ContractAssert.Success(await Verify(colleague, await Code(env, "colleague"), remember: true), 200);
+
+        var devices = await Devices(second);
+        Assert.Equal([true, false], devices.Select(d => d.GetProperty("isCurrent").GetBoolean()));
+        Assert.Equal(TimeSpan.FromDays(30), devices[0].GetProperty("expiresAt").GetDateTimeOffset() - devices[0].GetProperty("createdAt").GetDateTimeOffset());
+        var theirs = (await Devices(colleague))[0].GetProperty("id").GetGuid();
+        await ContractAssert.Problem(await second.Write(HttpMethod.Delete, $"/auth/two-step/devices/{theirs}"), 404, "NOT_FOUND", []);
+
+        // The forgotten device stays signed in and needs a code only at its next login.
+        await ContractAssert.Success(await second.Write(HttpMethod.Delete, $"/auth/two-step/devices/{devices[1].GetProperty("id").GetGuid()}"), 204);
+        await ContractAssert.Success(await first.Get("/profile"), 200);
+        await ContractAssert.Success(await second.Login(Staff), 200);
+        env.Identity.Clock.Advance(TimeSpan.FromMinutes(2));
+        await RequireStep(first, Staff, "EMAIL");
+
+        await ContractAssert.Success(await second.Write(HttpMethod.Delete, "/auth/two-step/devices"), 204);
+        await ContractAssert.Success(await second.Write(HttpMethod.Delete, "/auth/two-step/devices"), 204);
+        Assert.Empty(await Devices(second));
+        Assert.Single(await Devices(colleague));
+        Assert.Equal(2L, await env.Identity.Sql("SELECT count(*) FROM audit.audit_events WHERE action='TRUSTED_DEVICE_REMOVED'"));
+    }
+
+    [Fact]
+    public async Task Administrator_replaces_recovery_codes_with_a_code_from_the_app()
+    {
+        await using var env = await Start();
+        var clock = env.Identity.Clock;
+        using var admin = env.Browser();
+        var (secret, old) = await SetUpApp(env, admin, Admin);
+        Assert.Equal(10, await CodesLeft(admin));
+        await RequireStep(admin, Admin, "APP");
+        await ContractAssert.Success(await Verify(admin, old[0]), 200);
+        Assert.Equal(9, await CodesLeft(admin));
+        await ContractAssert.Problem(await Replace(admin, old[1]), 422, "OTP_INVALID_OR_EXPIRED", ["code"]);
+
+        clock.Advance(TimeSpan.FromSeconds(60));
+        var used = Totp.Code(secret, clock.GetUtcNow());
+        var view = await ContractAssert.Success(await Replace(admin, used), 200);
+        var fresh = view.GetProperty("recoveryCodes").EnumerateArray().Select(c => c.GetString()!).ToArray();
+        Assert.Equal(20, fresh.Concat(old).Distinct().Count());
+        Assert.Equal(10, await CodesLeft(admin));
+        await ContractAssert.Problem(await Replace(admin, used), 422, "OTP_INVALID_OR_EXPIRED", []);
+
+        var mail = await env.Identity.Mail.WaitFor(Admin + "@example.test", "Mã dự phòng");
+        Assert.DoesNotContain(fresh, mail.Contains);
+        Assert.Equal(0L, await env.Identity.Sql("SELECT count(*) FROM audit.audit_events e WHERE e::text LIKE '%'||@code||'%'", ("code", fresh[0])));
+
+        await RequireStep(admin, Admin, "APP");
+        await ContractAssert.Problem(await Verify(admin, old[1]), 422, "OTP_INVALID_OR_EXPIRED", []);
+        await ContractAssert.Success(await Verify(admin, fresh[0]), 200);
+    }
+
+    [Fact]
+    public async Task Five_wrong_codes_stop_replacing_recovery_codes_for_15_minutes()
+    {
+        await using var env = await Start();
+        var clock = env.Identity.Clock;
+        using var admin = env.Browser();
+        var (secret, _) = await SetUpApp(env, admin, Admin);
+        // Codes near this moment are never all zeros or all ones at once.
+        var wrong = new[] { "000000", "111111" }.First(c => Totp.Match(secret, c, clock.GetUtcNow(), null) is null);
+        for (var attempt = 0; attempt < 4; attempt++)
+            await ContractAssert.Problem(await Replace(admin, wrong), 422, "OTP_INVALID_OR_EXPIRED", []);
+        using var blocked = await Replace(admin, wrong);
+        await ContractAssert.Problem(blocked, 429, "TOO_MANY_FAILURES", []);
+        ContractAssert.RetryAfter(blocked);
+
+        clock.Advance(TimeSpan.FromMinutes(4));
+        await ContractAssert.Problem(await Replace(admin, Totp.Code(secret, clock.GetUtcNow())), 429, "TOO_MANY_FAILURES", []);
+        Assert.Equal(10, await CodesLeft(admin));
+        await env.Identity.Sql("UPDATE iam.authenticator_apps SET failed_check_times = ARRAY(SELECT t - interval '12 minutes' FROM unnest(failed_check_times) t)");
+        await ContractAssert.Success(await Replace(admin, Totp.Code(secret, clock.GetUtcNow())), 200);
+    }
+
+    [Fact]
+    public async Task Only_people_with_an_app_have_recovery_codes()
+    {
+        await using var env = await Start();
+        using var staff = env.Browser();
+        await RequireStep(staff, Staff, "EMAIL");
+        await ContractAssert.Success(await Verify(staff, await Code(env, Staff)), 200);
+        await ContractAssert.Problem(await Replace(staff, "123456"), 409, "CONFLICT", []);
+        Assert.Empty(await Devices(staff));
+    }
+
+    private static async Task<JsonElement[]> Devices(TestBrowser browser) =>
+        [.. (await ContractAssert.Success(await browser.Get("/auth/two-step"), 200)).GetProperty("devices").EnumerateArray()];
+
+    private static async Task<int> CodesLeft(TestBrowser browser)
+    {
+        var view = await ContractAssert.Success(await browser.Get("/auth/two-step"), 200);
+        Assert.Equal("APP", view.GetProperty("method").GetString());
+        return view.GetProperty("recoveryCodesLeft").GetInt32();
+    }
+
+    private static Task<HttpResponseMessage> Replace(TestBrowser browser, string code) =>
+        browser.Write(HttpMethod.Post, "/auth/two-step/recovery-codes", new { code });
+
     private static async Task RequireStep(TestBrowser browser, string name, string method)
     {
         using var response = await browser.Login(name);
@@ -257,12 +369,13 @@ public sealed class IdentityTwoStepTests(PostgresFixture postgres) : IClassFixtu
     private static async Task<string> Code(ContractEnvironment env, string name, int occurrence = 1) =>
         ContractAssert.ExtractOtp(await env.Identity.Mail.WaitFor(name + "@example.test", Subject, occurrence));
 
-    private static async Task SetUpApp(ContractEnvironment env, TestBrowser browser, string name)
+    private static async Task<(string Secret, string[] RecoveryCodes)> SetUpApp(ContractEnvironment env, TestBrowser browser, string name)
     {
         await RequireStep(browser, name, "APP_SETUP");
         JsonElement setup = await ContractAssert.Success(await Setup(browser, await Code(env, name)), 200);
-        var code = Totp.Code(setup.GetProperty("secret").GetString()!, env.Identity.Clock.GetUtcNow());
-        await ContractAssert.Success(await Confirm(browser, code), 200);
+        var secret = setup.GetProperty("secret").GetString()!;
+        var linked = await ContractAssert.Success(await Confirm(browser, Totp.Code(secret, env.Identity.Clock.GetUtcNow())), 200);
+        return (secret, [.. linked.GetProperty("recoveryCodes").EnumerateArray().Select(c => c.GetString()!)]);
     }
 
     private static async Task<int> Run(ContractEnvironment env, string email, string reason)

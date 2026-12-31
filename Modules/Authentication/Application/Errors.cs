@@ -16,6 +16,9 @@ internal static class Errors
     public static AppException TooManyFailures(TimeSpan remaining) => new(429, IdentityCodes.TooManyFailures,
         $"Có quá nhiều lần đăng nhập sai từ mạng này. Vui lòng thử lại sau {Minutes(remaining)} phút") { RetryAfterSeconds = Seconds(remaining) };
 
+    public static AppException TooManyWrongCodes(TimeSpan remaining) => new(429, IdentityCodes.TooManyFailures,
+        $"Nhập sai mã quá nhiều lần. Vui lòng thử lại sau {Minutes(remaining)} phút") { RetryAfterSeconds = Seconds(remaining) };
+
     public static AppException TurnstileFailed() =>
         new(422, IdentityCodes.TurnstileFailed, "Chưa xác minh được bạn không phải robot. Vui lòng thử lại");
 

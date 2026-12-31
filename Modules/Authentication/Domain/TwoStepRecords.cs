@@ -2,10 +2,22 @@ namespace Authentication.Domain;
 
 internal sealed class AuthenticatorApp
 {
+    private const int FailedCheckLimit = 5;
+    private static readonly TimeSpan FailedCheckWindow = TimeSpan.FromMinutes(15);
+
     public Guid UserId { get; init; }
     public required string ProtectedSecret { get; init; }
     public long? LastUsedStep { get; set; }
     public DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>Wrong codes entered while signed in. Failed logins are counted on the account instead.</summary>
+    public DateTimeOffset[] FailedCheckTimes { get; set; } = [];
+
+    public DateTimeOffset? BlockedUntil(DateTimeOffset now) =>
+        FailedCheckTimes.Length >= FailedCheckLimit && FailedCheckTimes[^1] + FailedCheckWindow is var until && until > now ? until : null;
+
+    public void RecordFailedCheck(DateTimeOffset now) =>
+        FailedCheckTimes = [.. FailedCheckTimes.Where(t => t > now - FailedCheckWindow), now];
 }
 
 internal sealed class RecoveryCode
@@ -27,6 +39,7 @@ internal sealed class TrustedDevice
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public Guid UserId { get; init; }
     public required byte[] Hash { get; init; }
+    public string? UserAgent { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset ExpiresAt { get; init; }
 }

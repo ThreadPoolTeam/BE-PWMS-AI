@@ -1,5 +1,8 @@
 using Authentication.Application;
 using Authentication.Application.Features.ConfirmAuthenticatorSetup;
+using Authentication.Application.Features.ForgetDevices;
+using Authentication.Application.Features.GetTwoStep;
+using Authentication.Application.Features.ReplaceRecoveryCodes;
 using Authentication.Application.Features.ResendLoginCode;
 using Authentication.Application.Features.ResetTwoStep;
 using Authentication.Application.Features.StartAuthenticatorSetup;
@@ -40,6 +43,9 @@ internal static class SignInProtectionRegistration
         services.AddScoped<IStartAuthenticatorSetup, StartAuthenticatorSetupHandler>();
         services.AddScoped<IConfirmAuthenticatorSetup, ConfirmAuthenticatorSetupHandler>();
         services.AddScoped<IResetTwoStep, ResetTwoStepHandler>();
+        services.AddScoped<IGetTwoStep, GetTwoStepHandler>();
+        services.AddScoped<IForgetDevices, ForgetDevicesHandler>();
+        services.AddScoped<IReplaceRecoveryCodes, ReplaceRecoveryCodesHandler>();
         services.AddHostedService<SecurityMaintenanceWorker>();
 
         // A fixed name and place, so that replacing the server or container does not make stored secrets unreadable.

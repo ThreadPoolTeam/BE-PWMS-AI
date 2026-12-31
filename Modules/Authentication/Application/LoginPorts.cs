@@ -1,3 +1,4 @@
+using Authentication.Application.Features.GetTwoStep;
 using Authentication.Domain;
 
 namespace Authentication.Application;
@@ -27,7 +28,9 @@ internal interface ITwoStepStore
 {
     Task<bool> HasApp(Guid userId, CancellationToken ct);
     Task<bool> IsTrusted(Guid userId, string[] tokens, DateTimeOffset now, CancellationToken ct);
-    string Trust(Guid userId, DateTimeOffset now);
+    string Trust(Guid userId, string? userAgent, DateTimeOffset now);
+    Task<TrustedDeviceView[]> ListDevices(Guid userId, string[] tokens, DateTimeOffset now, CancellationToken ct);
+    Task<int> ForgetDevices(Guid userId, Guid? id, CancellationToken ct);
     (string Token, LoginChallenge Challenge) Open(Guid userId, string method, DateTimeOffset now);
     Task<Guid?> FindOwner(string token, CancellationToken ct);
     Task<LoginChallenge?> Find(string? token, Guid userId, DateTimeOffset now, CancellationToken ct);
@@ -40,6 +43,11 @@ internal interface ITwoStepStore
 
     /// <summary>Links the app once it shows the right code, and returns new recovery codes. Null when the code is wrong.</summary>
     Task<string[]?> LinkApp(LoginChallenge challenge, string? input, DateTimeOffset now, CancellationToken ct);
+    Task<AuthenticatorApp?> FindApp(Guid userId, CancellationToken ct);
+    Task<int> CountRecoveryCodes(Guid userId, CancellationToken ct);
+
+    /// <summary>Replaces every recovery code, used or not, and returns the new ones.</summary>
+    Task<string[]> ReplaceRecoveryCodes(Guid userId, CancellationToken ct);
     Task<bool> RemoveApp(Guid userId, CancellationToken ct);
 
     /// <summary>Forgets remembered devices and logins that still wait for their second step.</summary>

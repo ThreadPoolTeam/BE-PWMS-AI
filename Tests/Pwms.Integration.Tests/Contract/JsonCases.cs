@@ -22,7 +22,7 @@ internal static class JsonCases
         (_, "/auth/login/verify") => [.. MailCodeField("code"), new("rememberDevice", "null", null, 400, Binding),
             Value("rememberDevice", "wrong type", "invalid", 400, Binding)],
         (_, "/auth/login/authenticator") => MailCodeField("code"),
-        (_, "/auth/login/authenticator/confirm") => OtpField("code"),
+        (_, "/auth/login/authenticator/confirm" or "/auth/two-step/recovery-codes") => OtpField("code"),
         (_, "/auth/email-verification/confirm") => OtpField("otp"),
         (_, "/auth/reset-password") =>
         [

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Authentication.Application;
+using Authentication.Application.Features.GetTwoStep;
 using Authentication.Domain;
 using Authentication.Infrastructure.Configurations;
 using Microsoft.AspNetCore.DataProtection;
@@ -15,6 +16,7 @@ internal sealed class TwoStepStore(IdentityDbContext db, IDataProtectionProvider
 {
     public const string CodeRequested = "LOGIN_CODE_REQUESTED";
     private const int CodesPerHour = 5;
+    private const int MaxListedDevices = 100;
     private readonly IDataProtector _codes = protection.CreateProtector("PWMS.LoginCode.v1");
     private readonly IDataProtector _secrets = protection.CreateProtector("PWMS.AuthenticatorSecret.v1");
 
@@ -26,15 +28,26 @@ internal sealed class TwoStepStore(IdentityDbContext db, IDataProtectionProvider
         return db.TrustedDevices.AnyAsync(d => d.UserId == userId && hashes.Contains(d.Hash) && d.ExpiresAt > now, ct);
     }
 
-    public string Trust(Guid userId, DateTimeOffset now)
+    public string Trust(Guid userId, string? userAgent, DateTimeOffset now)
     {
         var token = Secrets.Token();
         db.TrustedDevices.Add(new TrustedDevice
         {
-            UserId = userId, Hash = Secrets.HashToken(token), CreatedAt = now, ExpiresAt = now + TrustedDevice.Lifetime
+            UserId = userId, Hash = Secrets.HashToken(token), UserAgent = userAgent, CreatedAt = now, ExpiresAt = now + TrustedDevice.Lifetime
         });
         return token;
     }
+
+    public Task<TrustedDeviceView[]> ListDevices(Guid userId, string[] tokens, DateTimeOffset now, CancellationToken ct)
+    {
+        var hashes = tokens.Where(Secrets.IsToken).Select(Secrets.HashToken).ToArray();
+        return db.TrustedDevices.Where(d => d.UserId == userId && d.ExpiresAt > now)
+            .OrderByDescending(d => d.CreatedAt).ThenByDescending(d => d.Id).Take(MaxListedDevices)
+            .Select(d => new TrustedDeviceView(d.Id, d.CreatedAt, d.ExpiresAt, d.UserAgent, hashes.Contains(d.Hash))).ToArrayAsync(ct);
+    }
+
+    public Task<int> ForgetDevices(Guid userId, Guid? id, CancellationToken ct) =>
+        db.TrustedDevices.Where(d => d.UserId == userId && (id == null || d.Id == id)).ExecuteDeleteAsync(ct);
 
     public (string Token, LoginChallenge Challenge) Open(Guid userId, string method, DateTimeOffset now)
     {
@@ -127,11 +140,20 @@ internal sealed class TwoStepStore(IdentityDbContext db, IDataProtectionProvider
             UserId = challenge.UserId, ProtectedSecret = challenge.ProtectedSecret!, LastUsedStep = step, CreatedAt = now
         });
         challenge.ProtectedSecret = null;
+        return await ReplaceRecoveryCodes(challenge.UserId, ct);
+    }
+
+    public Task<AuthenticatorApp?> FindApp(Guid userId, CancellationToken ct) =>
+        db.AuthenticatorApps.SingleOrDefaultAsync(a => a.UserId == userId, ct);
+
+    public Task<int> CountRecoveryCodes(Guid userId, CancellationToken ct) =>
+        db.RecoveryCodes.CountAsync(c => c.UserId == userId && c.UsedAt == null, ct);
+
+    public async Task<string[]> ReplaceRecoveryCodes(Guid userId, CancellationToken ct)
+    {
+        await db.RecoveryCodes.Where(c => c.UserId == userId).ExecuteDeleteAsync(ct);
         var recovery = Enumerable.Range(0, RecoveryCode.Count).Select(_ => MailCode.New(RecoveryCode.Length)).ToArray();
-        db.RecoveryCodes.AddRange(recovery.Select(item => new RecoveryCode
-        {
-            UserId = challenge.UserId, Hash = HashRecovery(challenge.UserId, item)
-        }));
+        db.RecoveryCodes.AddRange(recovery.Select(item => new RecoveryCode { UserId = userId, Hash = HashRecovery(userId, item) }));
         await db.SaveChangesAsync(ct);
         return [.. recovery.Select(MailCode.Show)];
     }

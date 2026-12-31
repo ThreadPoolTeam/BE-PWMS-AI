@@ -13,7 +13,7 @@ internal sealed class VerifyLoginHandler(LoginSteps steps, ITwoStepStore store) 
             if (!accepted) return null;
 
             step.Challenge.Finish(step.Now);
-            var device = byEmail && request.RememberDevice ? store.Trust(step.User.Id, step.Now) : null;
+            var device = byEmail && request.RememberDevice ? store.Trust(step.User.Id, step.Subject.UserAgent, step.Now) : null;
             return new VerifiedLogin(await steps.SignIn(step.User, step.Policy, step.Subject, step.Now, token), device);
         }, ct);
 }

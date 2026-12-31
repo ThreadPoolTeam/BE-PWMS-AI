@@ -12,7 +12,7 @@ internal sealed class LoginSteps(IIdentityAccounts accounts, ITwoStepStore store
     /// <summary>Starts the second step after a correct password. Null when the login needs none.</summary>
     public async Task<PendingLogin?> Require(User user, BrowserTokens browser, OperationContext actor, DateTimeOffset now, CancellationToken ct)
     {
-        if (await MethodFor(user, ct) is not { } method) return null;
+        if (await MethodFor(user.Id, user.EmailConfirmed, ct) is not { } method) return null;
         if (method == LoginChallenge.Email && await store.IsTrusted(user.Id, browser.Devices, now, ct)) return null;
 
         // Signing in again in the same browser continues with the code already sent.
@@ -38,7 +38,7 @@ internal sealed class LoginSteps(IIdentityAccounts accounts, ITwoStepStore store
             var user = await accounts.LockUser(owner ?? Guid.Empty, transaction);
             var now = clock.GetUtcNow();
             if (user is not { IsActive: true } || await store.Find(token, user.Id, now, transaction) is not { } challenge ||
-                !methods.Contains(challenge.Method) || await MethodFor(user, transaction) != challenge.Method)
+                !methods.Contains(challenge.Method) || await MethodFor(user.Id, user.EmailConfirmed, transaction) != challenge.Method)
                 return (null, Errors.InvalidLoginStep());
 
             if (user.IsLocked(now)) return (null, Errors.AccountLocked(user.LockoutEnd!.Value - now));
@@ -68,14 +68,15 @@ internal sealed class LoginSteps(IIdentityAccounts accounts, ITwoStepStore store
         return issued;
     }
 
-    private async Task<string?> MethodFor(User user, CancellationToken ct)
+    /// <summary>The second step this account needs, or null for none.</summary>
+    public async Task<string?> MethodFor(Guid userId, bool emailConfirmed, CancellationToken ct)
     {
         if (!protection.TwoStep) return null;
-        if ((await accounts.UserPermissions(user.Id, ct)).Intersect(Access.AdministrativePermissions).Any())
-            return await store.HasApp(user.Id, ct) ? LoginChallenge.App : LoginChallenge.AppSetup;
+        if ((await accounts.UserPermissions(userId, ct)).Intersect(Access.AdministrativePermissions).Any())
+            return await store.HasApp(userId, ct) ? LoginChallenge.App : LoginChallenge.AppSetup;
 
         // An unverified address already has to be confirmed with an emailed code before the session can be used.
-        return user.EmailConfirmed ? LoginChallenge.Email : null;
+        return emailConfirmed ? LoginChallenge.Email : null;
     }
 }
 

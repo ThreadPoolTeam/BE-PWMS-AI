@@ -102,6 +102,12 @@ internal static partial class SuccessCases
             case "/auth/login/authenticator/confirm":
                 await LoginStep(env, route, anonymous);
                 break;
+            case "/auth/two-step":
+            case "/auth/two-step/devices":
+            case "/auth/two-step/devices/{id}":
+            case "/auth/two-step/recovery-codes":
+                await TwoStep(env, route, anonymous);
+                break;
             default:
                 await Recovery(env, route, anonymous);
                 break;
@@ -148,6 +154,46 @@ internal static partial class SuccessCases
         Assert.Empty(browser.Cookie("__Secure-pwms-login"));
         using var profile = await browser.Get("/profile");
         await ContractAssert.Success(profile, 200);
+    }
+
+    private static async Task TwoStep(ContractEnvironment env, ContractRoute route, TestBrowser browser)
+    {
+        var api = env.Identity;
+        if (route.Path.EndsWith("/recovery-codes"))
+        {
+            // Linking the app leaves this browser signed in.
+            using var login = await browser.Login("contractadmin");
+            var mailed = ContractAssert.ExtractOtp(await api.Mail.WaitFor("contractadmin@example.test", "Mã đăng nhập"));
+            var setup = await ContractAssert.Success(
+                await browser.Write(HttpMethod.Post, "/auth/login/authenticator", new { code = mailed }), 200);
+            var secret = setup.GetProperty("secret").GetString()!;
+            string App() => Authentication.Domain.Totp.Code(secret, api.Clock.GetUtcNow());
+            await ContractAssert.Success(await browser.Write(HttpMethod.Post, "/auth/login/authenticator/confirm", new { code = App() }), 200);
+            api.Clock.Advance(TimeSpan.FromSeconds(60));
+            using var replaced = await env.Send(browser, route, body: ContractEnvironment.Parse(new { code = $" {App()} " }));
+            var codes = await ContractAssert.Success(replaced, 200);
+            Assert.True(replaced.Headers.CacheControl?.NoStore);
+            Assert.Equal(10, codes.GetProperty("recoveryCodes").GetArrayLength());
+            Assert.Equal(10L, await api.Sql("SELECT count(*) FROM iam.recovery_codes"));
+            return;
+        }
+
+        using (var login = await browser.Login("contractstaff")) await ContractAssert.Problem(login, 403, "MFA_REQUIRED", []);
+        var code = ContractAssert.ExtractOtp(await api.Mail.WaitFor("contractstaff@example.test", "Mã đăng nhập"));
+        await ContractAssert.Success(await browser.Write(HttpMethod.Post, "/auth/login/verify", new { code, rememberDevice = true }), 200);
+        var device = (Guid)(await api.Sql("SELECT id FROM iam.trusted_devices"))!;
+        using var response = await env.Send(browser, route, env.Path(route, device.ToString()));
+        var view = await ContractAssert.Success(response, route.Status);
+        if (route.Method == "GET")
+        {
+            Assert.Equal("EMAIL", view.GetProperty("method").GetString());
+            Assert.Equal(JsonValueKind.Null, view.GetProperty("recoveryCodesLeft").ValueKind);
+            var item = Assert.Single(view.GetProperty("devices").EnumerateArray());
+            Assert.Equal(device, item.GetProperty("id").GetGuid());
+            Assert.True(item.GetProperty("isCurrent").GetBoolean());
+            return;
+        }
+        Assert.Equal(0L, await api.Sql("SELECT count(*) FROM iam.trusted_devices"));
     }
 
     private static bool CookieFlags(string value, string name, string path, string sameSite)

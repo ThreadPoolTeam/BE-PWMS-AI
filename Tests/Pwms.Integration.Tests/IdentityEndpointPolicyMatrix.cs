@@ -13,6 +13,10 @@ internal static class IdentityEndpointPolicyMatrix
         POST auth/login/resend-code Anonymous
         POST auth/login/authenticator Anonymous
         POST auth/login/authenticator/confirm Anonymous
+        GET auth/two-step SignedIn
+        DELETE auth/two-step/devices/{id} SignedIn
+        DELETE auth/two-step/devices SignedIn
+        POST auth/two-step/recovery-codes SignedIn
         POST auth/refresh Anonymous
         POST auth/logout Anonymous
         POST auth/forgot-password Anonymous
