@@ -41,18 +41,15 @@ internal sealed class IdentityQueries(IdentityDbContext db, ILookupNormalizer no
          where membership.UserId == userId
          select permission.Code).Distinct().OrderBy(code => code).ToArrayAsync(ct);
 
+    // Only the system role holds every permission and cannot lose any, so it is the one that must survive.
     public Task<bool> HasAdministrator(CancellationToken ct) =>
         db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (
-                SELECT membership.user_id FROM iam.user_roles membership
+                SELECT 1 FROM iam.user_roles membership
                 JOIN iam.users owner ON owner.id = membership.user_id AND owner.is_active
                     AND owner.email_confirmed AND owner.activated_at IS NOT NULL
                 JOIN iam.roles role ON role.id = membership.role_id AND role.is_active
-                JOIN iam.role_permissions grant_row ON grant_row.role_id = role.id
-                JOIN iam.permissions permission ON permission.id = grant_row.permission_id
-                WHERE permission.code IN ({Access.UserManage}, {Access.RoleManage})
-                GROUP BY membership.user_id
-                HAVING count(DISTINCT permission.code) = 2
+                WHERE role.code = {Access.SystemAdmin}
             ) AS "Value"
             """).SingleAsync(ct);
     public async Task<User> RequireActor(OperationContext actor, DateTimeOffset now, CancellationToken ct)

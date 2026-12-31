@@ -67,6 +67,8 @@ Tạo, sửa, nhập Excel tài khoản và tạo quản trị viên đầu tiê
 | `email` | Bắt buộc, tối đa 254 ký tự | Bỏ khoảng trắng đầu cuối |
 | `phoneNumber` | Không bắt buộc. Số di động hoặc cố định có thật theo dữ liệu libphonenumber. Không có mã nước thì hiểu là số Việt Nam. Chỉ nhận số, khoảng trắng, `- ( )` và `+` ở đầu, tối đa 32 ký tự | Dạng quốc tế E.164, ví dụ `+84905123456`. API trả về dạng này |
 
+Thay đổi tài khoản hoặc vai trò bị từ chối với `409 LAST_ADMIN` nếu sau đó không còn người nào đang hoạt động, đã kích hoạt, đã xác nhận email và giữ vai trò `SYSTEM_ADMIN` đang bật. Vai trò tự tạo có đủ quyền không được tính.
+
 ## Cấu hình bảo mật
 
 `PUT /security-settings` nhận `{ version, value, reason }`. `reason` bắt buộc, tối đa 500 ký tự. Khôi phục bản cũ tạo phiên bản mới. Chính sách mật khẩu áp dụng ở lần đổi/đặt tiếp theo. Cửa sổ khóa áp dụng ở lần đăng nhập tiếp theo. Hạn nhàn rỗi áp dụng ở lần tạo hoặc xoay refresh token tiếp theo. Hạn tuyệt đối được cố định khi tạo phiên.

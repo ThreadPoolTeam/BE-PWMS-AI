@@ -86,4 +86,29 @@ public sealed class IdentityReviewHighTests(PostgresFixture postgres) : IClassFi
         await api.Sql("UPDATE iam.users SET activated_at=now() WHERE id=@id", ("id", invited));
         Assert.Equal(HttpStatusCode.OK, (await browser.Write(HttpMethod.Put, path, change)).StatusCode);
     }
+
+    [Fact]
+    public async Task Last_system_administrator_stays_even_when_a_custom_role_has_both_management_permissions()
+    {
+        await using var api = await postgres.IsolatedApi();
+        var admin = await api.SeedUser("root-admin", "SYSTEM_ADMIN");
+        var manager = await api.SeedUser("manager", "WAREHOUSE_STAFF");
+        await api.Sql("""
+            INSERT INTO iam.roles (code,name,normalized_name,is_system,is_active,version)
+            VALUES ('ACCOUNT_MANAGERS','Quản lý tài khoản','ACCOUNT_MANAGERS',false,true,1);
+            INSERT INTO iam.role_permissions
+                SELECT r.id,p.id FROM iam.roles r CROSS JOIN iam.permissions p
+                WHERE r.code='ACCOUNT_MANAGERS' AND p.code IN ('USER_MANAGE','ROLE_MANAGE');
+            INSERT INTO iam.user_roles SELECT @user,id FROM iam.roles WHERE code='ACCOUNT_MANAGERS';
+            """, ("user", manager));
+        var managers = await api.RoleId("ACCOUNT_MANAGERS");
+        using var browser = api.Browser();
+        Assert.Equal(HttpStatusCode.OK, (await browser.Login("root-admin")).StatusCode);
+
+        await TestBrowser.Code(await browser.Write(HttpMethod.Put, $"/users/{admin}/roles",
+            new { version = 1, roleIds = new[] { managers }, reason = "Điều chuyển" }), 409, "LAST_ADMIN");
+        Assert.Equal(1L, await api.Sql("""
+            SELECT count(*) FROM iam.user_roles ur JOIN iam.roles r ON r.id=ur.role_id WHERE r.code='SYSTEM_ADMIN'
+            """));
+    }
 }
