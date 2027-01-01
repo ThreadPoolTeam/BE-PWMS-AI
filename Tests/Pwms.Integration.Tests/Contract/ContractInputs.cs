@@ -8,7 +8,10 @@ internal sealed partial class ContractEnvironment
     {
         (_, "/auth/login") => Parse(new { email = "contractstaff@example.test", password = ContractAssert.Password }),
         (_, "/auth/forgot-password") => Parse(new { email = "contractstaff@example.test" }),
-        (_, "/auth/forgot-password/verify-otp") => Parse(new { email = "contractstaff@example.test", otp = ContractAssert.Otp }),
+        (_, "/auth/forgot-password/verify-otp") => Parse(new { email = "contractstaff@example.test", otp = ContractAssert.MailCode }),
+        (_, "/auth/login/verify") => Parse(new { code = ContractAssert.MailCode, rememberDevice = false }),
+        (_, "/auth/login/authenticator") => Parse(new { code = ContractAssert.MailCode }),
+        (_, "/auth/login/authenticator/confirm") => Parse(new { code = ContractAssert.Otp }),
         (_, "/auth/reset-password") => Parse(new { resetToken = ContractAssert.InvalidToken,
             newPassword = ContractAssert.NewPassword, confirmPassword = ContractAssert.NewPassword }),
         (_, "/auth/email-verification/confirm") => Parse(new { otp = ContractAssert.Otp }),
@@ -31,7 +34,9 @@ internal sealed partial class ContractEnvironment
     public static JsonObject Policy(int minimum = 10) => Parse(new
     {
         passwordMinLength = minimum, passwordHistoryCount = 3, failedLoginLimit = 5,
-        failedLoginWindowMinutes = 15, lockoutMinutes = 15, sessionIdleMinutes = 30, sessionMaxHours = 12
+        failedLoginWindowMinutes = 15, lockoutMinutes = 15, sessionIdleMinutes = 30, sessionMaxHours = 12,
+        ipFailedLoginLimit = 100, ipFailedLoginLimitWithoutTurnstile = 10, ipBlockMinutes = 15, skipTurnstile = false,
+        lockedAccountsAlertCount = 5, lockedAccountsAlertWindowMinutes = 15, resetCodesAlertCount = 10, alertGroupingMinutes = 30
     });
 
     public static JsonObject Parse(object value) => (JsonObject)System.Text.Json.JsonSerializer.SerializeToNode(value)!;

@@ -52,6 +52,20 @@ internal sealed class IdentityQueries(IdentityDbContext db, ILookupNormalizer no
                 WHERE role.code = {Access.SystemAdmin}
             ) AS "Value"
             """).SingleAsync(ct);
+
+    public async Task<AdministratorAccess[]> Administrators(CancellationToken ct)
+    {
+        var rows = await (from user in db.Users.AsNoTracking()
+                          join membership in db.UserRoles on user.Id equals membership.UserId
+                          join role in db.Roles on membership.RoleId equals role.Id
+                          join grant in db.RolePermissions on role.Id equals grant.RoleId
+                          join permission in db.Permissions on grant.PermissionId equals permission.Id
+                          where user.IsActive && role.IsActive && Access.AdministrativePermissions.Contains(permission.Code)
+                          select new { user.Id, user.FullName, user.Email, permission.Code }).Distinct().ToArrayAsync(ct);
+        return [.. rows.GroupBy(r => (r.Id, r.FullName, r.Email)).Select(g =>
+            new AdministratorAccess(g.Key.Id, g.Key.FullName, g.Key.Email!, [.. g.Select(r => r.Code).Order()]))];
+    }
+
     public async Task<User> RequireActor(OperationContext actor, DateTimeOffset now, CancellationToken ct)
     {
         var user = actor.UserId is { } id ? await LockUser(id, ct) : null;

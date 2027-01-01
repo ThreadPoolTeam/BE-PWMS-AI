@@ -44,7 +44,7 @@ internal sealed class Passwords(IdentityDbContext db, IPasswordHasher<User> hash
     {
         var errors = new Dictionary<string, string[]>();
         if (!policy.AcceptsPassword(candidate, email))
-            errors["newPassword"] = [$"Mật khẩu mới cần từ {policy.PasswordMinLength} đến {SecurityPolicy.PasswordMaxLength} ký tự, có chữ cái và chữ số, và không chứa phần trước @ của email."];
+            errors["newPassword"] = [$"Mật khẩu mới cần từ {policy.PasswordMinLength} đến {SecurityPolicy.PasswordMaxLength} ký tự, có chữ cái và chữ số, không chứa phần trước @ của email và không phải mật khẩu dễ đoán."];
         if (string.IsNullOrEmpty(confirmation) || !string.Equals(candidate, confirmation, StringComparison.Ordinal))
             errors["confirmPassword"] = ["Mật khẩu xác nhận không khớp"];
         if (errors.Count > 0)

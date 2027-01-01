@@ -157,7 +157,7 @@ public sealed class IdentityMailTests(PostgresFixture postgres) : IClassFixture<
             (await browser.Write(HttpMethod.Post, "/auth/forgot-password", new { email })).StatusCode);
         var otp = Otp(await api.Mail.WaitFor(email, "Mã đặt lại"));
         var csrf = await browser.Csrf();
-        var invalid = otp == "000000" ? "000001" : "000000";
+        var invalid = otp == "AAAA-AAAA" ? "BBBB-BBBB" : "AAAA-AAAA";
         var attempts = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ =>
             browser.Write(HttpMethod.Post, "/auth/forgot-password/verify-otp", new { email, otp = invalid }, csrf)));
         foreach (var attempt in attempts) await TestBrowser.Code(attempt, 422, "OTP_INVALID_OR_EXPIRED");
@@ -210,5 +210,5 @@ public sealed class IdentityMailTests(PostgresFixture postgres) : IClassFixture<
             await Task.Delay(100, timeout.Token);
     }
 
-    private static string Otp(string body) => Regex.Match(body, @"\b\d{6}\b").Value;
+    private static string Otp(string body) => TestBrowser.MailedCode(body);
 }

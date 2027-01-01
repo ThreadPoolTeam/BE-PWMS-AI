@@ -18,6 +18,12 @@ internal sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> opti
     public DbSet<AccountInvitation> Invitations => Set<AccountInvitation>();
     public DbSet<UserImport> Imports => Set<UserImport>();
     public DbSet<Setting> Settings => Set<Setting>();
+    public DbSet<LoginFailure> LoginFailures => Set<LoginFailure>();
+    public DbSet<LoginChallenge> LoginChallenges => Set<LoginChallenge>();
+    public DbSet<AuthenticatorApp> AuthenticatorApps => Set<AuthenticatorApp>();
+    public DbSet<RecoveryCode> RecoveryCodes => Set<RecoveryCode>();
+    public DbSet<TrustedDevice> TrustedDevices => Set<TrustedDevice>();
+    public DbSet<SecurityAlert> SecurityAlerts => Set<SecurityAlert>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -53,5 +59,11 @@ internal sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> opti
         builder.Entity<AccountInvitation>().ToTable("account_invitations").HasKey(i => i.UserId);
         builder.Entity<UserImport>().ToTable("user_imports");
         builder.Entity<Setting>().ToTable("settings").Property(s => s.ValueJson).HasColumnType("jsonb");
+        builder.Entity<LoginFailure>().ToTable("login_failures").HasKey(f => new { f.Kind, f.KeyHash });
+        builder.Entity<LoginChallenge>().ToTable("login_challenges");
+        builder.Entity<AuthenticatorApp>().ToTable("authenticator_apps").HasKey(a => a.UserId);
+        builder.Entity<RecoveryCode>().ToTable("recovery_codes");
+        builder.Entity<TrustedDevice>().ToTable("trusted_devices");
+        builder.Entity<SecurityAlert>().ToTable("security_alerts");
     }
 }

@@ -26,16 +26,17 @@ internal static class SecurityRevision
 }
 
 internal sealed class SettingsChanges(ISettingsRevisions revisions, IIdentityAccounts accounts, IAdminGuard guard,
-    IIdentityAudit audit, IUnitOfWork unit, TimeProvider clock)
+    IIdentityAudit audit, ISecurityAlerts alerts, IUnitOfWork unit, TimeProvider clock)
 {
     public Task<SettingView> Append(int version, string reason, OperationContext actor,
-        Func<CancellationToken, Task<SecurityPolicy>> newValue, CancellationToken ct, int? restoredVersion = null) =>
+        Func<SecurityPolicy, CancellationToken, Task<SecurityPolicy>> newValue, CancellationToken ct, int? restoredVersion = null) =>
         unit.ExecuteAsync(async token =>
         {
             await guard.Enter(actor, Access.ConfigManage, token);
             var before = await revisions.Current(token);
             if (before.Version != version) throw Errors.StaleVersion();
-            var value = await newValue(token);
+            var current = SecurityRevision.ReadPolicy(before);
+            var value = await newValue(current, token);
             var added = new Setting(Guid.CreateVersion7(), SecurityRevision.Key, before.Version + 1,
                 JsonSerializer.Serialize(value, JsonSerializerOptions.Web), reason.Trim(), actor.UserId, clock.GetUtcNow());
             revisions.Add(added);
@@ -43,6 +44,9 @@ internal sealed class SettingsChanges(ISettingsRevisions revisions, IIdentityAcc
             var view = SecurityRevision.View(added);
             await audit.Write(actor, restoredVersion is null ? "SECURITY_SETTINGS_UPDATED" : "SECURITY_SETTINGS_RESTORED",
                 "SECURITY_SETTINGS", added.Id, token, SecurityRevision.View(before), new { view, restoredVersion }, reason.Trim());
+            await alerts.Raise(SecurityAlert.SettingsChanged,
+                $"{SecurityPolicyText.Changes(current, value)}\nLý do: {reason.Trim()}\n" +
+                $"Người thực hiện: {actor.Name}, địa chỉ IP {actor.Ip ?? "không rõ"}.", value, token);
             return view;
         }, ct);
 }

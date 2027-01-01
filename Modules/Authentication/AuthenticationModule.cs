@@ -158,6 +158,7 @@ public static class AuthenticationModule
         services.AddScoped<IGetImportTemplate, GetImportTemplateHandler>();
         services.AddScoped<IImportUsers, ImportUsersHandler>();
         services.AddScoped<IGetUserImport, GetUserImportHandler>();
+        services.AddSignInProtection();
 
         AddCookieSecurity(services);
         AddRateLimits(services);
@@ -166,6 +167,8 @@ public static class AuthenticationModule
 
     public static IApplicationBuilder UseAccountSetupGate(this IApplicationBuilder app)
     {
+        // Resolved here so that a server with missing protection stops at startup instead of at the first login.
+        _ = app.ApplicationServices.GetRequiredService<SignInProtection>();
         _ = app.ApplicationServices.GetRequiredService<DummyPassword>().Hash;
         return app.UseMiddleware<AccountSetupGate>();
     }
@@ -226,8 +229,7 @@ public static class AuthenticationModule
                 Window(context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? Ip(context), 10, 60, 12));
         });
 
-    private static string Ip(HttpContext context) =>
-        context.Connection.RemoteIpAddress?.MapToIPv4IfMapped().ToString() ?? "unknown";
+    private static string Ip(HttpContext context) => ClientAddress.Group(context.Connection.RemoteIpAddress?.ToString());
 
     private static RateLimitPartition<string> Window(string key, int limit, int seconds, int segments) =>
         RateLimitPartition.GetSlidingWindowLimiter(key, _ => new SlidingWindowRateLimiterOptions

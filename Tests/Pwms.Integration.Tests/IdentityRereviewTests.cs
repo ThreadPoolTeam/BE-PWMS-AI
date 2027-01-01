@@ -96,7 +96,7 @@ public sealed class IdentityRereviewTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(HttpStatusCode.OK, (await proven.Login("staff")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await other.Login("staff")).StatusCode);
         var resetToken = await ResetToken(api, id);
-        var otp = Regex.Match(await api.Mail.WaitFor("staff@example.test", "Mã xác thực email"), @"\b[0-9]{6}\b").Value;
+        var otp = TestBrowser.MailedCode(await api.Mail.WaitFor("staff@example.test", "Mã xác thực email"));
         Assert.Equal(HttpStatusCode.NoContent,
             (await proven.Write(HttpMethod.Post, "/auth/email-verification/confirm", new { otp })).StatusCode);
 

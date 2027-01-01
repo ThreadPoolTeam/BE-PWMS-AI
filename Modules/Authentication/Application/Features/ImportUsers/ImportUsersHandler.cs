@@ -5,7 +5,7 @@ namespace Authentication.Application.Features.ImportUsers;
 
 internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit, IIdentityAccounts identity,
     IUserDirectory directory, IUserMemberships memberships, IAccountInvitations invitations, IAdminGuard guard,
-    IIdentityAudit audit, IImportWorkbook workbook, TimeProvider clock) : IImportUsers
+    IIdentityAudit audit, IImportWorkbook workbook, AdministratorChanges administrators, TimeProvider clock) : IImportUsers
 {
     public async Task<UserImportResponse> Execute(Stream file, string fileName, long length, bool dryRun,
         OperationContext actor, CancellationToken ct)
@@ -25,6 +25,7 @@ internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit,
 
             var batch = new UserImport(Guid.CreateVersion7(), actor.UserId!.Value, preview.Length, clock.GetUtcNow());
             data.Add(batch);
+            var administratorsBefore = await administrators.Snapshot(token);
             var users = new List<User>(accounts.Length);
             foreach (var entry in accounts)
             {
@@ -41,6 +42,7 @@ internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit,
                 (user, row) => (user.Id, user.EmployeeCode, row.Roles)), token);
 
             await audit.Write(actor, "USERS_IMPORTED", "USER_IMPORT", batch.Id, token, after: new { batch.Total });
+            await administrators.Report(administratorsBefore, actor, token);
             return new UserImportResponse(batch.Id, batch.Total, preview);
         }, ct);
     }

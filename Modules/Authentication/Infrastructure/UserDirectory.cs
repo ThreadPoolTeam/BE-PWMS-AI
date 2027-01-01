@@ -24,7 +24,8 @@ internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries querie
              where membership.UserId == user.Id
              orderby role.Code
              select new AssignedRole(role.Id, role.Code, role.Name!, role.IsActive)).ToArray(),
-            user.EmailConfirmed, invitation == null ? null : invitation.Status);
+            user.EmailConfirmed, invitation == null ? null : invitation.Status,
+            db.AuthenticatorApps.Any(app => app.UserId == user.Id));
 
     public async Task<PageResult<UserView>> Search(UserFilter filter, CancellationToken ct)
     {

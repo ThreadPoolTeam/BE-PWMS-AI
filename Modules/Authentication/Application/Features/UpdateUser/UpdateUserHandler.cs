@@ -2,7 +2,7 @@ namespace Authentication.Application.Features.UpdateUser;
 
 internal sealed class UpdateUserHandler(UserAccountChanges changes, IIdentityAccounts queries, IUserDirectory directory,
     IIdentityPasswords passwords, IIdentitySessions sessions, IAccountInvitations invitations, IIdentityOtp codes,
-    IEmailChangeNotice notice) : IUpdateUser
+    IEmailChangeNotice notice, ITwoStepStore twoStep) : IUpdateUser
 {
     public Task<UserView> Execute(Guid id, UpdateUserRequest request, OperationContext actor, CancellationToken ct) =>
         changes.Execute(id, request.Version, actor, "USER_UPDATED", RequestRules.Optional(request.Reason), async (user, _, now, token) =>
@@ -39,6 +39,7 @@ internal sealed class UpdateUserHandler(UserAccountChanges changes, IIdentityAcc
             user.EmailConfirmed = false;
             await passwords.InvalidateResetTokens(user.Id, now, token);
             await codes.Invalidate(user.Id, now, token);
+            await twoStep.Forget(user.Id, now, token);
             await sessions.Revoke(user.Id, now, "EMAIL_CHANGED", token);
             if (user is { IsActive: true, IsActivated: false }) await invitations.Enqueue(user, null, actor, token);
             return contactChanges;

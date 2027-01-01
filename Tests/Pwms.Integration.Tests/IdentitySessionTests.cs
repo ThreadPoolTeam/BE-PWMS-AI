@@ -159,8 +159,9 @@ public sealed class IdentitySessionTests(PostgresFixture postgres) : IClassFixtu
         api.Clock.Advance(TimeSpan.FromMinutes(16));
         await TestBrowser.Code(await anonymous.Login("person", "Wrong-password12"), 401, "INVALID_CREDENTIALS");
         Assert.Equal(1, await api.Sql("SELECT access_failed_count FROM iam.users WHERE email='person@example.test'"));
-        for (var attempt = 0; attempt < 4; attempt++)
+        for (var attempt = 0; attempt < 3; attempt++)
             await TestBrowser.Code(await anonymous.Login("person", "Wrong-password12"), 401, "INVALID_CREDENTIALS");
+        await TestBrowser.Code(await anonymous.Login("person", "Wrong-password12"), 423, "ACCOUNT_LOCKED");
         Assert.NotNull(await api.Sql("SELECT lockout_end FROM iam.users WHERE email='person@example.test'"));
         Assert.Equal(HttpStatusCode.OK, (await signedIn.Write(HttpMethod.Post, "/auth/refresh")).StatusCode);
 
