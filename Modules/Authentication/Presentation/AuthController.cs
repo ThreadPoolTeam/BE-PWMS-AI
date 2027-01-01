@@ -1,6 +1,7 @@
 using Authentication.Application.Features.ConfirmEmailVerification;
 using Authentication.Application.Features.ForgotPassword;
 using Authentication.Application.Features.GetAntiforgery;
+using Authentication.Application.Features.GetPasswordPolicy;
 using Authentication.Application.Features.Login;
 using Authentication.Application.Features.Logout;
 using Authentication.Application.Features.RefreshSession;
@@ -28,6 +29,13 @@ public sealed class AuthController : IdentityController
         NoStore();
         return handler.Execute();
     }
+
+    [HttpGet("password-policy")]
+    [EndpointDescription("Độ dài tối thiểu của mật khẩu, để hướng dẫn người đặt mật khẩu khi chưa đăng nhập.")]
+    [AllowAnonymous, AllowAccountSetup]
+    [ProducesResponseType<PasswordPolicyResponse>(200)]
+    public Task<PasswordPolicyResponse> PasswordPolicy([FromServices] IGetPasswordPolicy handler, CancellationToken ct) =>
+        handler.Execute(ct);
 
     [HttpPost("login")]
     [AllowAnonymous, AllowAccountSetup, EnableRateLimiting(AuthenticationModule.LoginLimit)]

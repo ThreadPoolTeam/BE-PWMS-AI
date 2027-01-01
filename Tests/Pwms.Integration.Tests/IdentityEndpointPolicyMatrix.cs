@@ -7,6 +7,7 @@ internal static class IdentityEndpointPolicyMatrix
     // These expectations come from the API contract, independently of MVC endpoint metadata.
     public static readonly IReadOnlyDictionary<(string Method, string Route), string> Expected = """
         GET auth/antiforgery Anonymous
+        GET auth/password-policy Anonymous
         POST auth/login Anonymous
         POST auth/refresh Anonymous
         POST auth/logout Anonymous

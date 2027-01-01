@@ -141,7 +141,7 @@ public sealed class IdentityMailTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal(2, api.Mail.Count("đã được tạo"));
         Assert.Equal(2L, await api.Sql("SELECT count(*) FROM audit.audit_events WHERE action='USER_IMPORTED' AND after_json ? 'roleIds'"));
         Assert.Equal("0001", await api.Sql("SELECT employee_code FROM iam.users WHERE email='first@example.test'"));
-        Assert.Equal("0900010000", await api.Sql("SELECT phone_number FROM iam.users WHERE email='first@example.test'"));
+        Assert.Equal("+84900010000", await api.Sql("SELECT phone_number FROM iam.users WHERE email='first@example.test'"));
         await TestBrowser.Code(await admin.Request(HttpMethod.Post, "/users/import?dryRun=false", Workbook(bytes), csrf),
             422, "IMPORT_ROWS_INVALID");
     }
@@ -181,8 +181,8 @@ public sealed class IdentityMailTests(PostgresFixture postgres) : IClassFixture<
         var sheet = book.Worksheet(1);
         string[][] rows =
         [
-            ["0001", "Người dùng 1", "first@example.test", "0900010000", "Kho", "WAREHOUSE_STAFF;WAREHOUSE_STAFF"],
-            ["0002", "Người dùng 2", "second@example.test", "0900020000", "Kho", "OPERATIONS_STAFF"]
+            ["0001", "Người dùng Một", "first@example.test", "0900010000", "Kho", "WAREHOUSE_STAFF;WAREHOUSE_STAFF"],
+            ["0002", "Người dùng Hai", "second@example.test", "0900020000", "Kho", "OPERATIONS_STAFF"]
         ];
         for (var i = 0; i < rows.Length; i++)
             for (var col = 0; col < rows[i].Length; col++)

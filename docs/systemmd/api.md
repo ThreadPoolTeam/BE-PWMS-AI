@@ -18,6 +18,7 @@
 - Khóa tạm khi đăng nhập áp dụng cho lần đăng nhập mới. Năm lần nhập sai mật khẩu hiện tại trong 15 phút khi tự đổi mật khẩu sẽ thu hồi phiên đã thực hiện thao tác.
 - Không cấp mật khẩu tạm. Thư tạo tài khoản chứa liên kết `<LoginUrl>#activation=<token>`, dùng một lần trong 72 giờ. Người dùng đặt mật khẩu qua `POST /auth/reset-password`, đồng thời email được xác thực. Gửi lại thư thì liên kết cũ hết hiệu lực. Token nằm sau `#` nên không vào log của máy chủ hay proxy.
 - Email bị quản trị viên đổi thì lần đăng nhập sau phải xác thực bằng OTP. Trước khi xác thực, phiên chỉ dùng được các endpoint có `AllowAccountSetup`, và email đó không nhận được OTP quên mật khẩu. Email cũ nếu đã xác thực thì nhận thư báo thay đổi, không kèm mã hay liên kết. `PUT /users/{id}` bắt buộc có `reason` khi đổi email, còn `PUT /users/{id}/roles` luôn bắt buộc. `reason` tối đa 500 ký tự và được ghi vào nhật ký.
+- `GET /auth/password-policy` trả `{ minLength }` theo cấu hình đang dùng, không cần đăng nhập, để màn đặt mật khẩu hướng dẫn đúng. Các giá trị cấu hình khác chỉ người có quyền `CONFIG_MANAGE` đọc được.
 - Mật khẩu không được chứa phần trước `@` của email khi phần này có từ 4 ký tự.
 - Email cần tên miền đầy đủ, chỉ dùng ký tự ASCII và tối đa 254 ký tự. Số điện thoại không bắt buộc. Khi nhập phải có 10 hoặc 11 số bắt đầu bằng `0`, hoặc `+` kèm mã quốc gia với tổng 8 đến 15 số. Cho phép khoảng trắng, gạch nối và ngoặc tròn.
 - `POST /auth/forgot-password` luôn trả 204 cho yêu cầu có JSON hợp lệ. Bước xác thực OTP cấp reset token dùng một lần trong 10 phút. OTP dùng 6 chữ số, hạn 10 phút, sai 5 lần thì mã bị hủy, tối đa một mã mỗi phút và 5 mã mỗi giờ cho từng mục đích. OTP dùng riêng theo mục đích. Khi gửi lại OTP xác thực email sớm hơn giới hạn, API trả `429 TOO_MANY_REQUESTS` kèm `Retry-After`. Tài khoản chưa đặt mật khẩu lần đầu không nhận OTP quên mật khẩu, quản trị viên gửi lại thư tạo tài khoản. Yêu cầu gửi OTP quên mật khẩu vẫn trả 204 khi vượt giới hạn.
@@ -53,6 +54,20 @@ Lỗi theo RFC 9457, có `title`, `status`, `code`, `traceId` và `errors` là �
 Lỗi 5xx ghi kiểu exception, stack trace, SQLSTATE và tên constraint nếu PostgreSQL cung cấp. Log và phản hồi dùng cùng trace ID. Nội dung exception và dữ liệu đầu vào không được đưa vào log.
 
 Đổi hoặc bỏ field, route, `code` đang dùng thì báo người làm frontend trước. Xem trạng thái lần import cần quyền `USER_MANAGE` và phải là người tạo lần import hoặc có thêm `ROLE_MANAGE`. Danh sách phân trang trả `{ items, totalCount, page, pageSize }`, với `pageSize` từ 1 đến 200. Mỗi API danh sách có record filter riêng nhận từ query: gộp nhiều điều kiện là phép và, lặp lại một điều kiện (`roleId=a&roleId=b`) là phép hoặc, bỏ trống là không lọc, `from` và `to` tính cả hai đầu, gửi kèm múi giờ. `sort` nhận tên một cột cho phép, thêm `-` phía trước để giảm dần; tên khác trả 422, bỏ trống là thứ tự mặc định. Tìm theo tên, bộ phận và lý do không phân biệt hoa thường và dấu tiếng Việt. Nhật ký tra cứu tối đa 366 ngày mỗi yêu cầu và xuất tối đa 10.000 dòng. Thống kê ngày dùng múi giờ Việt Nam.
+
+## Thông tin tài khoản
+
+Tạo, sửa, nhập Excel tài khoản và tạo quản trị viên đầu tiên dùng chung quy tắc trong `RequestRules`. Mỗi ô báo câu riêng cho để trống, quá dài và sai dạng.
+
+| Trường | Quy tắc | Lưu |
+|---|---|---|
+| `fullName` | Bắt buộc, tối đa 150 ký tự. Chữ cái mọi ngôn ngữ, khoảng trắng và `' ’ - .`, mở đầu bằng chữ cái, ít nhất 2 chữ cái | Bỏ khoảng trắng thừa, dạng NFC |
+| `department` | Bắt buộc, tối đa 100 ký tự. Chữ cái, số, khoảng trắng và `& - / . , ( )`, ít nhất 1 chữ cái | Bỏ khoảng trắng thừa, dạng NFC |
+| `employeeCode` | Bắt buộc, tối đa 32 ký tự. Chữ không dấu, số và `. _ -`, mở đầu và kết thúc bằng chữ hoặc số. Mã vai trò dùng cùng quy tắc, tối đa 64 ký tự | Bỏ khoảng trắng đầu cuối |
+| `email` | Bắt buộc, tối đa 254 ký tự | Bỏ khoảng trắng đầu cuối |
+| `phoneNumber` | Không bắt buộc. Số di động hoặc cố định có thật theo dữ liệu libphonenumber. Không có mã nước thì hiểu là số Việt Nam. Chỉ nhận số, khoảng trắng, `- ( )` và `+` ở đầu, tối đa 32 ký tự | Dạng quốc tế E.164, ví dụ `+84905123456`. API trả về dạng này |
+
+Thay đổi tài khoản hoặc vai trò bị từ chối với `409 LAST_ADMIN` nếu sau đó không còn người nào đang hoạt động, đã kích hoạt, đã xác nhận email và giữ vai trò `SYSTEM_ADMIN` đang bật. Vai trò tự tạo có đủ quyền không được tính.
 
 ## Cấu hình bảo mật
 

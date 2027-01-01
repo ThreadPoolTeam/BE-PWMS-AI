@@ -30,5 +30,5 @@ internal static class Errors
         new(403, ApiCodes.Forbidden, "Bạn không có quyền thực hiện thao tác này");
 
     public static AppException LastAdmin() =>
-        new(409, IdentityCodes.LastAdmin, "Hệ thống phải còn người dùng hoạt động có quyền quản lý tài khoản và vai trò");
+        new(409, IdentityCodes.LastAdmin, "Hệ thống phải còn ít nhất một quản trị viên hệ thống đang hoạt động");
 }

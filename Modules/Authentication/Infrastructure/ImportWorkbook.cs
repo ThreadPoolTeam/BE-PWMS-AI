@@ -142,6 +142,25 @@ internal sealed class ImportWorkbook(RequestValidator validator) : IImportWorkbo
             row++;
         }
         roleSheet.Columns(1, 3).AdjustToContents();
+
+        var guide = book.AddWorksheet("Hướng dẫn");
+        string[][] rules =
+        [
+            ["Cột", "Cách điền"],
+            ["Mã nhân viên", "Bắt buộc, tối đa 32 ký tự. Chữ không dấu, số và . _ -, mở đầu và kết thúc bằng chữ hoặc số"],
+            ["Họ tên", "Bắt buộc, tối đa 150 ký tự. Chữ cái, khoảng trắng và ' - . với ít nhất 2 chữ cái"],
+            ["Email", "Bắt buộc, tối đa 254 ký tự, ví dụ ten@congty.vn"],
+            ["Số điện thoại", "Không bắt buộc. Số Việt Nam bắt đầu bằng 0. Số nước khác ghi kèm mã nước, ví dụ +81 90 1234 5678"],
+            ["Bộ phận", "Bắt buộc, tối đa 100 ký tự. Có ít nhất một chữ cái, được dùng số và & - / . , ( )"],
+            ["Vai trò", "Mã vai trò ở trang Vai trò, nhiều mã thì ngăn cách bằng dấu chấm phẩy"]
+        ];
+        for (var line = 0; line < rules.Length; line++)
+        {
+            guide.Cell(line + 1, 1).Value = rules[line][0];
+            guide.Cell(line + 1, 2).Value = rules[line][1];
+        }
+        guide.Row(1).Style.Font.Bold = true;
+        guide.Columns(1, 2).AdjustToContents();
         using var stream = new MemoryStream();
         book.SaveAs(stream);
         return stream.ToArray();

@@ -8,7 +8,9 @@ public sealed class BodyBoundaryContract(PostgresFixture postgres) : IClassFixtu
     private static readonly string LongEmail =
         new string('a', 64) + "@" + new string('b', 63) + "." + new string('c', 63) + "." + new string('d', 61);
 
-    private const string LongPhone = "+1  2  3 4 5 6 7 8 9 0 1 2 3 4 5";
+    // 32 characters, the most a phone number may have, still read as +84905123456.
+    private const string LongPhone = "+84" + "                  " + "905 123 456";
+    private const string StoredPhone = "+84905123456";
 
     public static IEnumerable<object[]> BoundaryRoutes => ContractRoutes.All
         .Where(route => route.Body == BodyKind.Json && route.Path is not
@@ -100,7 +102,7 @@ public sealed class BodyBoundaryContract(PostgresFixture postgres) : IClassFixtu
         foreach (var field in body.Where(item => item.Value is JsonValue atom && atom.TryGetValue<string>(out _)))
             if (view.ValueKind == JsonValueKind.Object && view.TryGetProperty(field.Key, out var actual) &&
                 field.Key != "code")
-                Assert.Equal(field.Value!.GetValue<string>().Trim(), actual.GetString());
+                Assert.Equal(field.Key == "phoneNumber" ? StoredPhone : field.Value!.GetValue<string>().Trim(), actual.GetString());
         if (path == "/security-settings")
             Assert.Equal(128, view.GetProperty("value").GetProperty("passwordMinLength").GetInt32());
     }

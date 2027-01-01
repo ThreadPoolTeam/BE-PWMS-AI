@@ -139,7 +139,7 @@ internal static partial class SuccessCases
         var batch = created.GetProperty("id").GetGuid();
         Assert.Equal($"/api/v1/users/imports/{batch}", execute.Headers.Location?.AbsolutePath);
         Assert.Equal(1, await api.Sql("SELECT total FROM iam.user_imports WHERE id=@id", ("id", batch)));
-        Assert.Equal("0900010000", await api.Sql("SELECT phone_number FROM iam.users WHERE email='imported0@example.test'"));
+        Assert.Equal("+84900010000", await api.Sql("SELECT phone_number FROM iam.users WHERE email='imported0@example.test'"));
         await api.Mail.WaitFor("imported0@example.test", "đã được tạo");
         Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.account_invitations WHERE import_id=@id", ("id", batch)));
     }

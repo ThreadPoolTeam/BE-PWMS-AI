@@ -66,9 +66,18 @@ public sealed class IdentityReviewBoundaryTests(PostgresFixture postgres) : ICla
 
         void AddRow(int index)
         {
-            string[] fields = [$"NV{index}", $"Nhân viên {index}", $"person{index}@example.test", "", "Kho", "WAREHOUSE_STAFF"];
+            string[] fields = [$"NV{index}", $"Nhân viên {Letters(index)}", $"person{index}@example.test", "", "Kho", "WAREHOUSE_STAFF"];
             for (var column = 1; column <= fields.Length; column++)
                 sheet.Cell(index + 1, column).Value = fields[column - 1];
+        }
+
+        // A person's name has no digits, so the row number is spelled in letters: 1 is A, 27 is AA.
+        static string Letters(int index)
+        {
+            var name = "";
+            for (; index > 0; index = (index - 1) / 26)
+                name = (char)('A' + (index - 1) % 26) + name;
+            return name;
         }
 
         MultipartFormDataContent Upload(MemoryStream buffer)

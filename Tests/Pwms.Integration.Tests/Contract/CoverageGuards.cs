@@ -31,7 +31,7 @@ public sealed class CoverageGuards(PostgresFixture postgres) : IClassFixture<Pos
             });
         }).ToArray();
 
-        Assert.Equal(50, ContractRoutes.All.Length);
+        Assert.Equal(51, ContractRoutes.All.Length);
         Assert.Equal(ContractRoutes.All.Select(r => r.Key).Concat(ContractRoutes.InfrastructureRoutes).Order(),
             actual.Select(route => route.Key).Order());
         var discrepancies = new List<string>();

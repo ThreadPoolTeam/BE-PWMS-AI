@@ -11,10 +11,10 @@ internal sealed class UpdateUserHandler(UserAccountChanges changes, IIdentityAcc
             var priorPhone = user.PhoneNumber;
             var fieldChanges = new List<string>();
             if (priorEmail != request.Email.Trim()) fieldChanges.Add("email");
-            if (priorPhone != RequestRules.Optional(request.PhoneNumber)) fieldChanges.Add("phoneNumber");
+            if (priorPhone != RequestRules.StoredPhone(request.PhoneNumber)) fieldChanges.Add("phoneNumber");
             if (user.EmployeeCode != request.EmployeeCode.Trim()) fieldChanges.Add("employeeCode");
-            if (user.FullName != request.FullName.Trim()) fieldChanges.Add("fullName");
-            if (user.Department != request.Department.Trim()) fieldChanges.Add("department");
+            if (user.FullName != RequestRules.CleanText(request.FullName)) fieldChanges.Add("fullName");
+            if (user.Department != RequestRules.CleanText(request.Department)) fieldChanges.Add("department");
             var normalizedEmail = queries.NormalizeEmail(request.Email);
             var emailChanged = user.NormalizedEmail != normalizedEmail;
             if (emailChanged && RequestRules.Optional(request.Reason) is null) throw Errors.EmailChangeReason();
@@ -22,9 +22,9 @@ internal sealed class UpdateUserHandler(UserAccountChanges changes, IIdentityAcc
             user.NormalizedEmail = normalizedEmail;
             user.EmployeeCode = request.EmployeeCode.Trim();
             user.NormalizedEmployeeCode = queries.NormalizeName(request.EmployeeCode);
-            user.FullName = request.FullName.Trim();
-            user.Department = request.Department.Trim();
-            user.PhoneNumber = RequestRules.Optional(request.PhoneNumber);
+            user.FullName = RequestRules.CleanText(request.FullName);
+            user.Department = RequestRules.CleanText(request.Department);
+            user.PhoneNumber = RequestRules.StoredPhone(request.PhoneNumber);
             await directory.CheckDuplicateIdentifiers(user, token);
             var contactChanges = new
             {

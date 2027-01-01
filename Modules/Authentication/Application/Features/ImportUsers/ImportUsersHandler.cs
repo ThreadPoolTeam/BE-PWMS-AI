@@ -19,7 +19,7 @@ internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit,
             await CheckDuplicates(accounts, sheet.Issues, token);
             if (sheet.Issues.Count > 0) throw new ImportRowsException(sheet.Issues);
 
-            var preview = accounts.Select(x => new ImportPreview(x.Row.Candidate.EmployeeCode, x.Row.Candidate.FullName,
+            var preview = accounts.Select(x => new ImportPreview(x.Row.Candidate.EmployeeCode.Trim(), RequestRules.CleanText(x.Row.Candidate.FullName),
                 x.Row.Candidate.Email)).ToArray();
             if (dryRun) return new UserImportResponse(null, preview.Length, preview);
 
