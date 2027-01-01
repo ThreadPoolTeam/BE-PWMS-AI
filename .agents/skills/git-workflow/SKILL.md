@@ -68,23 +68,23 @@ esac
 
 1. Lấy `origin/dev` mới nhất. Có conflict thì merge `origin/dev` vào nhánh của mình, sửa và test lại.
 2. Tìm PR đang mở của nhánh này. Có rồi thì cập nhật, không mở PR thứ hai.
-3. Đích là `dev`. Tên tiếng Anh theo Conventional Commits, tối đa 72 ký tự. Nội dung tiếng Việt:
+3. Đích là `dev`. Tên theo Conventional Commits, tối đa 72 ký tự. Tên và nội dung PR đều bằng tiếng Anh:
 
 ```markdown
-## Tóm tắt
-<Làm gì, để làm gì>
+## Summary
+<What and why>
 
-## Yêu cầu liên quan
-<Mã UC, FR. Không có thì bỏ mục này>
+## Related requirements
+<UC and FR IDs. Drop this section if none>
 
-## Thay đổi chính
-- <API, bảng, cấu hình mới>
+## Changes
+- <New APIs, tables, settings>
 
-## Đã test
-- <Lệnh, số test qua, luồng đã chạy thử>
+## Testing
+- <Commands, tests passed, flows tried>
 
-## Lưu ý
-- <Việc còn lại, thay đổi ảnh hưởng frontend, bước cài đặt>
+## Notes
+- <Remaining work, changes that affect the frontend, setup steps>
 ```
 
 4. Dùng `gh pr create --base dev --title "..." --body-file <file>`. Không có `gh` thì mở `https://github.com/ThreadPoolTeam/<repo>/compare/dev...<nhánh>?expand=1`.
