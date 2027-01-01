@@ -59,7 +59,7 @@ Báo đúng kết quả: test nào hỏng, bước nào chưa làm thì nói rõ
 
 ## Git
 
-- Tên nhánh, commit, tên PR viết bằng tiếng Anh. Nội dung PR viết bằng tiếng Việt.
+- Tên nhánh, commit, tên PR và nội dung PR viết bằng tiếng Anh.
 - `dev`, `staging`, `main` bị khóa: không push thẳng, chỉ vào bằng PR.
 - Tạo nhánh `<type>/<short-description>` từ `dev`, rồi mở PR vào `dev`. Lên bản thì PR `dev` vào `staging`, rồi `staging` vào `main`, đều chọn **Create a merge commit** để các nhánh không lệch nhau.
 - Commit theo Conventional Commits: `<type>(<module>): <subject>`, dòng đầu tối đa 72 ký tự. Ví dụ `feat(placement): approve a placement plan`.
