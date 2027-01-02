@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
+using Authentication.Application;
 using ClosedXML.Excel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
@@ -26,6 +27,7 @@ internal sealed partial class ContractEnvironment : IAsyncDisposable
     }
 
     public IdentityFixture Identity { get; }
+    public IServiceProvider Services => _factory.Services;
     public Guid AdminId { get; private set; }
     public Guid UserId { get; private set; }
     public Guid StaffRole { get; private set; }
@@ -37,9 +39,9 @@ internal sealed partial class ContractEnvironment : IAsyncDisposable
     public static readonly byte[] Png = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+pkR0AAAAASUVORK5CYII=");
 
-    public static async Task<ContractEnvironment> Start(PostgresFixture postgres)
+    public static async Task<ContractEnvironment> Start(PostgresFixture postgres, SignInProtection? protection = null)
     {
-        var scope = new ContractEnvironment(await postgres.IsolatedApi());
+        var scope = new ContractEnvironment(await postgres.IsolatedApi(protection));
         try
         {
             scope.AdminId = await scope.Identity.SeedUser("contractadmin", "SYSTEM_ADMIN");
@@ -65,6 +67,12 @@ internal sealed partial class ContractEnvironment : IAsyncDisposable
             throw;
         }
     }
+
+    /// <summary>Adds a settings revision directly, so tests can use values below the allowed minimum.</summary>
+    public Task SetPolicy(object changes) => Identity.Sql("""
+        INSERT INTO iam.settings (key,version,value_json,reason,changed_at)
+        SELECT key,version+1,value_json||@changes::jsonb,'test',now() FROM iam.settings ORDER BY version DESC LIMIT 1
+        """, ("changes", System.Text.Json.JsonSerializer.Serialize(changes)));
 
     public TestBrowser Browser(string? ip = null)
     {
@@ -159,7 +167,7 @@ internal sealed partial class ContractEnvironment : IAsyncDisposable
         for (var index = 0; index < rows; index++)
         {
             var values = new[] { $"{index:D4}", "Nguyễn Văn An", $"imported{index}@example.test",
-                "0900010000", "Kho", invalid ? "UNKNOWN_ROLE" : "WAREHOUSE_STAFF;WAREHOUSE_STAFF" };
+                $"09000{10000 + index}", "Kho", invalid ? "UNKNOWN_ROLE" : "WAREHOUSE_STAFF;WAREHOUSE_STAFF" };
             for (var column = 0; column < values.Length; column++) sheet.Cell(index + 2, column + 1).Value = values[column];
         }
         if (blankTail) sheet.Cell(rows + 2, 1).Value = "  ";

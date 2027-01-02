@@ -76,8 +76,9 @@ public abstract partial class EndpointContract(PostgresFixture postgres, ITestOu
     protected async Task Success(string method, string path)
     {
         var route = ContractRoutes.Find(method, path);
-        await using var env = await ContractEnvironment.Start(postgres);
-        using var admin = await env.Login();
+        var loginStep = path.StartsWith("/auth/login/", StringComparison.Ordinal) || path.StartsWith("/auth/two-step", StringComparison.Ordinal);
+        await using var env = await ContractEnvironment.Start(postgres, loginStep ? new(TwoStep: true, TurnstileSecret: null) : null);
+        using var admin = loginStep ? env.Browser() : await env.Login();
         await Case("success and persisted state", () => SuccessCases.Run(env, route, admin));
         Finish();
     }

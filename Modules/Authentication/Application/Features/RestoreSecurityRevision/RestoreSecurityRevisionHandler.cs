@@ -9,7 +9,7 @@ internal sealed class RestoreSecurityRevisionHandler(SettingsChanges settings, I
     IValidator<SecurityPolicy> validator) : IRestoreSecurityRevision
 {
     public Task<SettingView> Execute(int revision, ReasonedChange request, OperationContext actor, CancellationToken ct) =>
-        settings.Append(request.Version, request.Reason, actor, async token =>
+        settings.Append(request.Version, request.Reason, actor, async (_, token) =>
         {
             var previous = await revisions.Find(revision, token) ?? throw Errors.NotFound();
             SecurityPolicy policy;

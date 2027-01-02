@@ -14,6 +14,9 @@ internal interface IUserDirectory
     User New(string email, string employeeCode, string fullName, string department,
         string? phoneNumber, bool isActive, DateTimeOffset now);
     Task CheckDuplicateIdentifiers(User user, CancellationToken ct);
+
+    /// <summary>Which of these numbers another account has. Nobody else can take one of them until the transaction ends.</summary>
+    Task<string[]> TakenPhones(string[] phones, Guid? owner, CancellationToken ct);
 }
 
 internal static class UserAuditSnapshot

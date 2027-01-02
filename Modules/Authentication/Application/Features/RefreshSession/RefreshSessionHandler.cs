@@ -23,6 +23,10 @@ internal sealed class RefreshSessionHandler(IIdentityAccounts accounts, IUnitOfW
             var session = await sessions.Find(owner.SessionId, owner.UserId, token);
             var refresh = await sessions.LockRefresh(hash, token);
             var now = clock.GetUtcNow();
+            // Whoever holds the current token of a session that deactivation ended was signed in, so they may know why.
+            if (user is { IsActive: false } && session is { RevocationReason: null or "USER_DEACTIVATED" } && session.ExpiresAt > now &&
+                refresh is { UsedAt: null } && refresh.ExpiresAt > now)
+                throw Errors.AccountDeactivated();
             if (user is not { IsActive: true } || session is null || session.RevokedAt is not null || session.ExpiresAt <= now)
                 return (null, RefreshDecision.Invalid);
 

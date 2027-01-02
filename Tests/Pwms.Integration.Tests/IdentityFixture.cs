@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Authentication.Application;
 using Authentication.Domain;
 using Authentication.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
@@ -25,7 +26,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     public Task InitializeAsync() => _postgres.StartAsync();
     public Task DisposeAsync() => _postgres.DisposeAsync().AsTask();
 
-    internal async Task<IdentityFixture> IsolatedApi()
+    internal async Task<IdentityFixture> IsolatedApi(SignInProtection? protection = null)
     {
         var name = "test_" + Guid.NewGuid().ToString("N");
         await using (var source = NpgsqlDataSource.Create(_postgres.GetConnectionString()))
@@ -33,7 +34,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             await command.ExecuteNonQueryAsync();
 
         var connection = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Database = name };
-        var fixture = new IdentityFixture(connection.ConnectionString);
+        var fixture = new IdentityFixture(connection.ConnectionString) { Protection = protection ?? new(TwoStep: false, TurnstileSecret: null) };
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(root.FullName, "Pwms.slnx"))) root = root.Parent!;
         foreach (var script in Directory.GetFiles(Path.Combine(root.FullName, "docs", "database-schema"), "*.sql",
@@ -52,6 +53,10 @@ internal sealed class IdentityFixture(string connection) : IAsyncDisposable
     public IdentityTestClock Clock { get; } = new();
     public MailCapture Mail { get; } = new();
 
+    // Off unless a test is about them, so that the other tests can sign in with a password alone.
+    public SignInProtection Protection { get; init; } = new(TwoStep: false, TurnstileSecret: null);
+    public TurnstileStub Turnstile { get; } = new();
+
     public WebApplicationFactory<Program> Factory => _factory ??= new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
     {
         host.UseEnvironment("Testing");
@@ -63,6 +68,9 @@ internal sealed class IdentityFixture(string connection) : IAsyncDisposable
             services.AddSingleton<TimeProvider>(Clock);
             services.RemoveAll<IIdentityMailSender>();
             services.AddSingleton<IIdentityMailSender>(Mail);
+            services.RemoveAll<SignInProtection>();
+            services.AddSingleton(Protection);
+            services.AddHttpClient(Authentication.Infrastructure.Turnstile.ClientName).ConfigurePrimaryHttpMessageHandler(() => Turnstile);
         });
     });
 
@@ -83,6 +91,9 @@ internal sealed class IdentityFixture(string connection) : IAsyncDisposable
             ["Smtp:LoginUrl"] = "https://localhost/login",
             ["Smtp:AllowPlaintext"] = "false",
             ["AvatarStorage:Path"] = avatars,
+            ["Security:TwoStepLogin"] = "true",
+            ["Security:TurnstileSecretKey"] = "test-secret",
+            ["Security:DataProtectionKeysPath"] = Path.Combine(avatars ?? Path.GetTempPath(), "pwms-test-keys"),
         });
     }
 
@@ -171,6 +182,27 @@ internal sealed class MailCapture : IIdentityMailSender
     }
 }
 
+internal sealed class TurnstileStub : HttpMessageHandler
+{
+    public const string GoodToken = "good-token";
+    public bool IsDown { get; set; }
+    public int Calls;
+
+    // The factory disposes handlers, while the test keeps using this one.
+    protected override void Dispose(bool disposing) { }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref Calls);
+        if (IsDown) throw new HttpRequestException("Turnstile is unreachable.");
+        var accepted = (await request.Content!.ReadAsStringAsync(cancellationToken)).Contains("response=" + GoodToken, StringComparison.Ordinal);
+        return new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new Dictionary<string, object> { ["success"] = accepted, ["error-codes"] = Array.Empty<string>() })
+        };
+    }
+}
+
 internal sealed class TestBrowser(HttpClient client) : IDisposable
 {
     public const string Password = "Example-Password320";
@@ -203,6 +235,9 @@ internal sealed class TestBrowser(HttpClient client) : IDisposable
 
     public Task<HttpResponseMessage> Activate(string mail, string password) => Write(HttpMethod.Post, "/auth/reset-password",
         new { resetToken = ActivationToken(mail), newPassword = password, confirmPassword = password });
+
+    /// <summary>The code in a mail: 8 characters to reset a password or sign in, 6 digits to verify an address.</summary>
+    public static string MailedCode(string mail) => Regex.Match(mail, @"\b(?:[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}|[0-9]{6})\b").Value;
 
     public static string ActivationToken(string mail) =>
         Regex.Match(mail, "https://localhost/login#activation=([0-9a-f]{64})").Groups[1].Value;

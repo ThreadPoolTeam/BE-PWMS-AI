@@ -10,14 +10,14 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Pwms.Persistence;
 using Scalar.AspNetCore;
 
-var createAdmin = args is ["create-admin", ..];
-if (createAdmin)
+var command = args is ["create-admin" or "reset-two-step", ..] ? args[0] : null;
+if (command is not null)
 {
     Console.InputEncoding = new UTF8Encoding(false);
     Console.OutputEncoding = new UTF8Encoding(false);
 }
 
-var builder = WebApplication.CreateBuilder(createAdmin ? args[1..] : args);
+var builder = WebApplication.CreateBuilder(command is null ? args : args[1..]);
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddApiProblems();
@@ -33,13 +33,19 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
     foreach (var value in proxies)
-        options.KnownProxies.Add(IPAddress.Parse(value));
+    {
+        // Cloudflare and most load balancers publish ranges instead of single addresses.
+        if (value.Contains('/')) options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(value));
+        else options.KnownProxies.Add(IPAddress.Parse(value));
+    }
 });
 
 var app = builder.Build();
-if (createAdmin)
+if (command is not null)
 {
-    Environment.ExitCode = await CreateAdminCommand.Run(app.Services, app.Configuration, Console.In, Console.Out, Console.Error);
+    Environment.ExitCode = command == "create-admin"
+        ? await CreateAdminCommand.Run(app.Services, app.Configuration, Console.In, Console.Out, Console.Error)
+        : await ResetTwoStepCommand.Run(app.Services, app.Configuration, Console.In, Console.Out, Console.Error);
     await app.DisposeAsync();
     return;
 }

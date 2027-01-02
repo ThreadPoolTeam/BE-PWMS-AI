@@ -96,10 +96,104 @@ internal static partial class SuccessCases
                 }
                 break;
             }
+            case "/auth/login/verify":
+            case "/auth/login/resend-code":
+            case "/auth/login/authenticator":
+            case "/auth/login/authenticator/confirm":
+                await LoginStep(env, route, anonymous);
+                break;
+            case "/auth/two-step":
+            case "/auth/two-step/devices":
+            case "/auth/two-step/devices/{id}":
+            case "/auth/two-step/recovery-codes":
+                await TwoStep(env, route, anonymous);
+                break;
             default:
                 await Recovery(env, route, anonymous);
                 break;
         }
+    }
+
+    private static async Task LoginStep(ContractEnvironment env, ContractRoute route, TestBrowser browser)
+    {
+        const string subject = "Mã đăng nhập";
+        var api = env.Identity;
+        var name = route.Path.Contains("authenticator") ? "contractadmin" : "contractstaff";
+        var email = name + "@example.test";
+        using (var login = await browser.Login(name)) await ContractAssert.Problem(login, 403, "MFA_REQUIRED", []);
+        var code = ContractAssert.ExtractOtp(await api.Mail.WaitFor(email, subject));
+        if (route.Path.EndsWith("/resend-code"))
+        {
+            api.Clock.Advance(TimeSpan.FromSeconds(61));
+            using var resent = await env.Send(browser, route);
+            await ContractAssert.Success(resent, 204);
+            Assert.NotEqual(code, ContractAssert.ExtractOtp(await api.Mail.WaitFor(email, subject, 2)));
+            return;
+        }
+
+        var first = route.Path.EndsWith("/confirm") ? ContractRoutes.Find("POST", "/auth/login/authenticator") : route;
+        using var response = await env.Send(browser, first, body: ContractEnvironment.Parse(new { code = $" {code.ToLowerInvariant()} " }));
+        var view = await ContractAssert.Success(response, 200);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        if (route.Path.EndsWith("/authenticator"))
+        {
+            var secret = view.GetProperty("secret").GetString()!;
+            Assert.StartsWith("otpauth://totp/2TY:contractadmin%40example.test?secret=" + secret, view.GetProperty("setupUri").GetString());
+            Assert.Equal(0L, await api.Sql("SELECT count(*) FROM iam.user_sessions"));
+            return;
+        }
+        if (route.Path.EndsWith("/confirm"))
+        {
+            var app = Authentication.Domain.Totp.Code(view.GetProperty("secret").GetString()!, api.Clock.GetUtcNow());
+            using var confirmed = await env.Send(browser, route, body: ContractEnvironment.Parse(new { code = app }));
+            view = await ContractAssert.Success(confirmed, 200);
+            Assert.Equal(10, view.GetProperty("recoveryCodes").GetArrayLength());
+        }
+        Assert.True(view.GetProperty("emailConfirmed").GetBoolean());
+        Assert.Equal(1L, await api.Sql("SELECT count(*) FROM iam.user_sessions WHERE revoked_at IS NULL"));
+        Assert.Empty(browser.Cookie("__Secure-pwms-login"));
+        using var profile = await browser.Get("/profile");
+        await ContractAssert.Success(profile, 200);
+    }
+
+    private static async Task TwoStep(ContractEnvironment env, ContractRoute route, TestBrowser browser)
+    {
+        var api = env.Identity;
+        if (route.Path.EndsWith("/recovery-codes"))
+        {
+            // Linking the app leaves this browser signed in.
+            using var login = await browser.Login("contractadmin");
+            var mailed = ContractAssert.ExtractOtp(await api.Mail.WaitFor("contractadmin@example.test", "Mã đăng nhập"));
+            var setup = await ContractAssert.Success(
+                await browser.Write(HttpMethod.Post, "/auth/login/authenticator", new { code = mailed }), 200);
+            var secret = setup.GetProperty("secret").GetString()!;
+            string App() => Authentication.Domain.Totp.Code(secret, api.Clock.GetUtcNow());
+            await ContractAssert.Success(await browser.Write(HttpMethod.Post, "/auth/login/authenticator/confirm", new { code = App() }), 200);
+            api.Clock.Advance(TimeSpan.FromSeconds(60));
+            using var replaced = await env.Send(browser, route, body: ContractEnvironment.Parse(new { code = $" {App()} " }));
+            var codes = await ContractAssert.Success(replaced, 200);
+            Assert.True(replaced.Headers.CacheControl?.NoStore);
+            Assert.Equal(10, codes.GetProperty("recoveryCodes").GetArrayLength());
+            Assert.Equal(10L, await api.Sql("SELECT count(*) FROM iam.recovery_codes"));
+            return;
+        }
+
+        using (var login = await browser.Login("contractstaff")) await ContractAssert.Problem(login, 403, "MFA_REQUIRED", []);
+        var code = ContractAssert.ExtractOtp(await api.Mail.WaitFor("contractstaff@example.test", "Mã đăng nhập"));
+        await ContractAssert.Success(await browser.Write(HttpMethod.Post, "/auth/login/verify", new { code, rememberDevice = true }), 200);
+        var device = (Guid)(await api.Sql("SELECT id FROM iam.trusted_devices"))!;
+        using var response = await env.Send(browser, route, env.Path(route, device.ToString()));
+        var view = await ContractAssert.Success(response, route.Status);
+        if (route.Method == "GET")
+        {
+            Assert.Equal("EMAIL", view.GetProperty("method").GetString());
+            Assert.Equal(JsonValueKind.Null, view.GetProperty("recoveryCodesLeft").ValueKind);
+            var item = Assert.Single(view.GetProperty("devices").EnumerateArray());
+            Assert.Equal(device, item.GetProperty("id").GetGuid());
+            Assert.True(item.GetProperty("isCurrent").GetBoolean());
+            return;
+        }
+        Assert.Equal(0L, await api.Sql("SELECT count(*) FROM iam.trusted_devices"));
     }
 
     private static bool CookieFlags(string value, string name, string path, string sameSite)

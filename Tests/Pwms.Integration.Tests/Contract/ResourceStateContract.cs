@@ -3,8 +3,6 @@ namespace Pwms.Integration.Tests.Contract;
 public sealed class ResourceStateContract(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     [Theory]
-    [InlineData("inactive")]
-    [InlineData("locked")]
     [InlineData("without a password")]
     [InlineData("unknown")]
     public async Task Login_does_not_disclose_why_credentials_are_rejected(string state)
@@ -12,13 +10,7 @@ public sealed class ResourceStateContract(PostgresFixture postgres) : IClassFixt
         await using var env = await ContractEnvironment.Start(postgres);
         var api = env.Identity;
         const string user = "loginstate";
-        if (state != "unknown")
-        {
-            var actor = await api.SeedUser(user, "WAREHOUSE_STAFF",
-                active: state != "inactive", activated: state != "without a password");
-            var id = ("id", (object)actor);
-            if (state == "locked") await api.Sql("UPDATE iam.users SET lockout_end=now()+interval '15 minutes' WHERE id=@id", id);
-        }
+        if (state != "unknown") await api.SeedUser(user, "WAREHOUSE_STAFF", activated: false);
         using var browser = env.Browser();
         using var response = await browser.Login(user);
         await ContractAssert.Problem(response, 401, "INVALID_CREDENTIALS", []);
@@ -55,6 +47,7 @@ public sealed class ResourceStateContract(PostgresFixture postgres) : IClassFixt
         var id = created.GetProperty("id").GetGuid();
         body["employeeCode"] = "ACTIVE01";
         body["email"] = "activecontrol@example.test";
+        body["phoneNumber"] = "0900000009";
         body["isActive"] = true;
         using var control = await env.Send(admin, route, body: body);
         await ContractAssert.Success(control, 201);
@@ -100,7 +93,7 @@ public sealed class ResourceStateContract(PostgresFixture postgres) : IClassFixt
     {
         await using var env = await ContractEnvironment.Start(postgres);
         using var browser = await env.Login("contractstaff");
-        const string newPassword = " Abc12345 ";
+        const string newPassword = " Kiw12345 ";
         using var change = await browser.Write(HttpMethod.Put, "/profile/password", new
         {
             currentPassword = ContractAssert.Password, newPassword, confirmPassword = newPassword

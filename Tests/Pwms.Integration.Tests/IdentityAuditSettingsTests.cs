@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 
 namespace Pwms.Integration.Tests;
@@ -34,6 +35,31 @@ public sealed class IdentityAuditSettingsTests(PostgresFixture postgres) : IClas
         Assert.Equal(10, view.GetProperty("value").GetProperty("passwordMinLength").GetInt32());
         Assert.Equal(3L, await api.Sql("SELECT count(*) FROM iam.settings"));
         Assert.Equal(2L, await api.Sql("SELECT count(*) FROM audit.audit_events WHERE target_type='SECURITY_SETTINGS'"));
+    }
+
+    [Fact]
+    public async Task Settings_left_out_of_an_update_keep_their_current_values()
+    {
+        await using var api = await postgres.IsolatedApi();
+        await api.SeedUser("admin", "SYSTEM_ADMIN");
+        using var browser = api.Browser();
+        Assert.Equal(HttpStatusCode.OK, (await browser.Login("admin")).StatusCode);
+        async Task<HttpResponseMessage> Put(int version, string added)
+        {
+            var value = JsonNode.Parse($$"""
+                {"passwordMinLength":10,"passwordHistoryCount":3,"failedLoginLimit":5,"failedLoginWindowMinutes":15,"lockoutMinutes":15,"sessionIdleMinutes":30,"sessionMaxHours":12{{added}}}
+                """);
+            return await browser.Write(HttpMethod.Put, "/security-settings", new { version, value, reason = "Kiểm thử" });
+        }
+        Assert.Equal(HttpStatusCode.OK, (await Put(1, ""","ipFailedLoginLimit":40,"alertGroupingMinutes":60,"skipTurnstile":true""")).StatusCode);
+
+        var view = (await TestBrowser.Json(await Put(2, ""))).GetProperty("value");
+        Assert.Equal(40, view.GetProperty("ipFailedLoginLimit").GetInt32());
+        Assert.Equal(60, view.GetProperty("alertGroupingMinutes").GetInt32());
+        Assert.True(view.GetProperty("skipTurnstile").GetBoolean());
+
+        // Fits the default limit of 100, but not the stored one of 40.
+        await TestBrowser.Code(await Put(3, ""","ipFailedLoginLimitWithoutTurnstile":50"""), 422, "VALIDATION_FAILED");
     }
 
     [Fact]

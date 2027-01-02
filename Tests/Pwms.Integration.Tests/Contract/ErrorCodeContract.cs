@@ -18,20 +18,22 @@ public sealed partial class ErrorCodeContract(PostgresFixture postgres) : IClass
         { "INVALID_CURRENT_PASSWORD", 422 }, { "INVALID_ROLE", 422 }, { "INVALID_PERMISSION", 422 },
         { "SELF_DEACTIVATION", 409 }, { "SYSTEM_ROLE", 409 }, { "OTP_INVALID_OR_EXPIRED", 422 },
         { "INVITATION_UNAVAILABLE", 409 }, { "INVALID_AVATAR", 422 }, { "INVALID_SPREADSHEET", 422 },
-        { "IMPORT_ROWS_INVALID", 422 }, { "AUDIT_DATE_RANGE", 422 }, { "AUDIT_EXPORT_LIMIT", 422 }
+        { "IMPORT_ROWS_INVALID", 422 }, { "AUDIT_DATE_RANGE", 422 }, { "AUDIT_EXPORT_LIMIT", 422 },
+        { "ACCOUNT_LOCKED", 423 }, { "ACCOUNT_DEACTIVATED", 401 }, { "TOO_MANY_FAILURES", 429 },
+        { "TURNSTILE_FAILED", 422 }, { "MFA_REQUIRED", 403 }, { "LOGIN_STEP_INVALID", 401 }
     };
 
     [Theory, MemberData(nameof(Cases))]
     public async Task Error_code_is_observed_over_HTTP(string code, int status)
     {
-        await using var env = await ContractEnvironment.Start(postgres);
-        using var admin = await env.Login();
+        await using var env = await ContractEnvironment.Start(postgres, new(code == "MFA_REQUIRED", code == "TURNSTILE_FAILED" ? "secret" : null));
+        using var admin = code is "MFA_REQUIRED" or "TURNSTILE_FAILED" ? env.Browser() : await env.Login();
         using var anon = env.Browser();
         var (response, fields, secrets) = await Witness(env, admin, anon, code);
         using (response)
         {
             var problem = await ContractAssert.Problem(response, status, code, fields, secrets);
-            if (status == 429) ContractAssert.RetryAfter(response);
+            if (status is 423 or 429) ContractAssert.RetryAfter(response);
             if (code == "IMPORT_ROWS_INVALID")
             {
                 var row = Assert.Single(problem.GetProperty("rowErrors").EnumerateArray());

@@ -2,7 +2,7 @@ using FluentValidation;
 
 namespace Authentication.Application.Features.ForgotPassword;
 
-public sealed record ForgotPasswordRequest(string? Email);
+public sealed record ForgotPasswordRequest(string? Email, string? TurnstileToken = null);
 
 internal sealed class ForgotPasswordValidator : AbstractValidator<ForgotPasswordRequest>
 {

@@ -17,6 +17,10 @@ public sealed class User : IdentityUser<Guid>
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset[] FailedLoginTimes { get; set; } = [];
 
+    /// <summary>Kept after an unlock, to count how many accounts were locked recently.</summary>
+    public DateTimeOffset? LastLockedAt { get; private set; }
+    public DateTimeOffset? LockoutNoticeAt { get; set; }
+
     /// <summary>The owner has set a password, so the account can sign in and recover its password.</summary>
     public bool IsActivated => ActivatedAt is not null;
 
@@ -30,6 +34,7 @@ public sealed class User : IdentityUser<Guid>
 
         ClearLockout();
         LockoutEnd = now.AddMinutes(policy.LockoutMinutes);
+        LastLockedAt = now;
         return true;
     }
 

@@ -7,6 +7,20 @@ public sealed partial class ErrorCodeContract
     {
         switch (code)
         {
+            case "ACCOUNT_LOCKED":
+                await env.Identity.Sql("UPDATE iam.users SET lockout_end=now()+interval '10 minutes' WHERE id=@id", ("id", env.UserId));
+                return (await anon.Login("contractstaff"), [], []);
+            case "ACCOUNT_DEACTIVATED":
+                await env.Identity.Sql("UPDATE iam.users SET is_active=false WHERE id=@id", ("id", env.UserId));
+                return (await anon.Login("contractstaff"), [], []);
+            case "TOO_MANY_FAILURES":
+                await env.SetPolicy(new { ipFailedLoginLimit = 1 });
+                using (await anon.Login("nobody")) return (await anon.Login("contractstaff"), [], []);
+            case "TURNSTILE_FAILED":
+            case "MFA_REQUIRED":
+                return (await anon.Login("contractstaff"), [], []);
+            case "LOGIN_STEP_INVALID":
+                return (await env.Send(anon, ContractRoutes.Find("POST", "/auth/login/verify")), [], [ContractAssert.MailCode]);
             case "PASSWORD_POLICY":
                 return (await admin.Write(HttpMethod.Put, "/profile/password", new
                 {
@@ -40,7 +54,7 @@ public sealed partial class ErrorCodeContract
                     $"/roles/{env.StaffRole}/deactivate"), [], []);
             case "OTP_INVALID_OR_EXPIRED":
                 return (await anon.Write(HttpMethod.Post, "/auth/forgot-password/verify-otp",
-                    new { email = "missing@example.test", otp = ContractAssert.Otp }), [], [ContractAssert.Otp]);
+                    new { email = "missing@example.test", otp = ContractAssert.MailCode }), [], [ContractAssert.MailCode]);
             case "INVITATION_UNAVAILABLE":
                 return (await env.Send(admin, ContractRoutes.Find("POST", "/users/{id}/resend-invitation")), [], []);
             case "INVALID_AVATAR":

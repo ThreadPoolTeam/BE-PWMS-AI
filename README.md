@@ -82,6 +82,22 @@ dotnet run --project Pwms.Api -- create-admin
 
 Nhập email, mã nhân viên, họ tên, bộ phận và mật khẩu hai lần. Lệnh từ chối nếu đã có quản trị viên. Tài khoản này được xác thực email sẵn và đăng nhập được ngay.
 
+### Bảo vệ đăng nhập
+
+Ngoài Development, API không khởi động nếu thiếu một trong hai giá trị đầu hoặc tắt đăng nhập 2 bước.
+
+| Cấu hình | Nội dung |
+|---|---|
+| `Security:TurnstileSecretKey` | Secret key của Cloudflare Turnstile. Ở Development để trống thì bỏ qua bước này |
+| `Security:DataProtectionKeysPath` | Thư mục cố định giữ khóa mã hóa. Cần sao lưu và chỉ tài khoản chạy API đọc được. Mất thư mục này thì mọi ứng dụng xác thực đã cài không dùng được nữa |
+| `Security:TwoStepLogin` | Mặc định bật. `appsettings.Development.json` tắt sẵn để dev cho nhanh, đặt `true` để thử |
+
+Quản trị viên cuối cùng mất cả điện thoại và mã khôi phục thì chạy lệnh sau trên máy chủ, nhập email và lý do:
+
+```powershell
+dotnet run --project Pwms.Api -- reset-two-step
+```
+
 ### SMTP cho môi trường dev
 
 Mailpit nhận thư kiểm thử trên SMTP `1025` và có hộp thư web ở `http://localhost:8025`.
@@ -119,14 +135,14 @@ dotnet user-secrets set "Smtp:AllowPlaintext" "false" --project Pwms.Api
 
 API vẫn khởi động khi chưa cấu hình SMTP và ghi trạng thái tạm dừng gửi thư vào log.
 
-SMTP dev và database của test phải dùng cấu hình riêng. SMTP có thể nhận thư trước khi API kịp lưu trạng thái gửi. Sau lỗi không xác định được kết quả, lần thử lại có thể gửi thêm thư. Dùng thông tin trong thư mới nhất. Yêu cầu OTP chưa gửi hết hạn sau 15 phút. Tác vụ dọn xóa địa chỉ email lúc kết thúc hoặc hết hạn và xóa dữ liệu dùng đếm tần suất sau một giờ, kể cả khi SMTP chưa sẵn sàng. Khi chạy sau proxy, đặt `Security:TrustedProxies` thành danh sách địa chỉ IP proxy tin cậy. Hiện giới hạn đăng nhập, OTP và import dùng cho một tiến trình API. Trước khi triển khai nhiều tiến trình, chuyển kiểm soát tần suất ra gateway tin cậy hoặc kho đếm dùng chung. Các tiến trình cũng cần kho khóa Data Protection dùng chung, bền vững và được mã hóa để duy trì cookie, CSRF và OTP.
+SMTP dev và database của test phải dùng cấu hình riêng. SMTP có thể nhận thư trước khi API kịp lưu trạng thái gửi. Sau lỗi không xác định được kết quả, lần thử lại có thể gửi thêm thư. Dùng thông tin trong thư mới nhất. Yêu cầu OTP chưa gửi hết hạn sau 15 phút. Tác vụ dọn xóa địa chỉ email lúc kết thúc hoặc hết hạn và xóa dữ liệu dùng đếm tần suất sau một giờ, kể cả khi SMTP chưa sẵn sàng. Khi chạy sau proxy, đặt `Security:TrustedProxies` thành danh sách địa chỉ IP hoặc dải CIDR (ví dụ `10.0.0.0/8`) của proxy tin cậy. Thiếu cấu hình này thì mọi người dùng bị tính chung một IP. Hiện giới hạn đăng nhập, OTP và import dùng cho một tiến trình API. Trước khi triển khai nhiều tiến trình, chuyển kiểm soát tần suất ra gateway tin cậy hoặc kho đếm dùng chung. Các tiến trình cũng cần kho khóa Data Protection dùng chung, bền vững và được mã hóa để duy trì cookie, CSRF và OTP.
 
 ### Tích hợp frontend
 
 - Gọi API từ cùng origin HTTPS. Trong dev, proxy `/api` sang API HTTPS ở `https://localhost:7080` bằng `API_PROXY_TARGET` và dùng chứng chỉ dev tin cậy ở proxy. Nếu proxy kết thúc TLS rồi gọi API qua HTTP, proxy cần chuyển đúng `X-Forwarded-Proto` và địa chỉ đó phải nằm trong `Security:TrustedProxies`.
 - Giữ `credentials: 'same-origin'`. Gọi `resetCsrfToken()` sau đăng nhập và đăng xuất, trước khi gọi refresh sau lỗi `401`, và sau khi refresh thành công. Dùng cookie do trình duyệt quản lý.
 - Khi endpoint cần phiên trả `401`, lấy CSRF token mới và gọi `POST /auth/refresh` một lần dùng chung cho các yêu cầu đang chờ trong tab. Sau khi refresh thành công, lấy CSRF token mới rồi gửi lại yêu cầu ban đầu một lần. Khi gặp `409 REFRESH_ALREADY_ROTATED`, chờ tab khác cập nhật cookie rồi thử yêu cầu ban đầu. Nếu refresh trả `401`, chuyển về đăng nhập.
-- Đăng nhập bằng `email` và `password`. Nếu `emailConfirmed` là `false`, dùng `POST /auth/email-verification/send` và `POST /auth/email-verification/confirm` trước khi mở các màn khác.
+- Đăng nhập bằng `email`, `password` và `turnstileToken`. Khi gặp `403 MFA_REQUIRED`, mở bước nhập mã theo `method`: `EMAIL`, `APP` hoặc `APP_SETUP`. Chi tiết ở `docs/systemmd/api.md`. Khi gặp `LOGIN_STEP_INVALID`, quay lại bước nhập mật khẩu. Nếu `emailConfirmed` là `false`, dùng `POST /auth/email-verification/send` và `POST /auth/email-verification/confirm` trước khi mở các màn khác.
 - Trang ở `Smtp:LoginUrl` đọc `#activation=<token>`, xóa phần này khỏi thanh địa chỉ rồi hiện màn đặt mật khẩu lần đầu. Gửi token làm `resetToken` cùng `newPassword`, `confirmPassword` tới `POST /auth/reset-password`, sau đó cho đăng nhập. Khi gặp `INVALID_RESET_TOKEN`, báo liên kết hết hạn và hướng dẫn nhờ quản trị viên gửi lại thư.
 - Quên mật khẩu có ba bước `POST /auth/forgot-password`, `POST /auth/forgot-password/verify-otp`, và `POST /auth/reset-password`. FE giữ `resetToken` trong bộ nhớ của luồng đặt lại cho đến khi gửi `resetToken`, `newPassword`, `confirmPassword`.
 - Khi lưu số điện thoại qua PUT /profile, gửi kèm version vừa đọc. Nếu nhận 409 VERSION_CONFLICT, tải lại hồ sơ trước khi lưu.

@@ -18,8 +18,12 @@ internal static class JsonCases
             .. Text("password", 128, null).Select(item => item.Label == "whitespace"
                 ? item with { Status = 401, Code = "INVALID_CREDENTIALS" } : item)],
         (_, "/auth/forgot-password") => Email("email", silent: true),
-        (_, "/auth/forgot-password/verify-otp") => [.. Email("email", code: Otp), .. OtpField()],
-        (_, "/auth/email-verification/confirm") => OtpField(),
+        (_, "/auth/forgot-password/verify-otp") => [.. Email("email", code: Otp), .. MailCodeField("otp")],
+        (_, "/auth/login/verify") => [.. MailCodeField("code"), new("rememberDevice", "null", null, 400, Binding),
+            Value("rememberDevice", "wrong type", "invalid", 400, Binding)],
+        (_, "/auth/login/authenticator") => MailCodeField("code"),
+        (_, "/auth/login/authenticator/confirm" or "/auth/two-step/recovery-codes") => OtpField("code"),
+        (_, "/auth/email-verification/confirm") => OtpField("otp"),
         (_, "/auth/reset-password") =>
         [
             .. Text("resetToken", 64, new string('z', 64), bindingRequired: true),
@@ -57,16 +61,22 @@ internal static class JsonCases
             .. Text("description", 500, "Control\tcharacter", optional: true)];
     private static IEnumerable<JsonCase> Phone() =>
         [.. Text("phoneNumber", 32, "invalid-phone", optional: true, repeated: '3'),
-            Value("phoneNumber", "too short", "090000000"), Value("phoneNumber", "misplaced plus", "0900+000001")];
+            Value("phoneNumber", "too short", "090000000"), Value("phoneNumber", "misplaced plus", "0900+000001"),
+            Value("phoneNumber", "Vietnamese number too long", "090000000012"), Value("phoneNumber", "no leading zero", "9000000001"),
+            Value("phoneNumber", "foreign number too long", "+1234567890123456")];
 
     private static IEnumerable<JsonCase> Email(string key, bool silent = false, string code = Validation, bool bindingRequired = false) =>
         Text(key, 254, "invalid-email", code: code, bindingRequired: bindingRequired)
             .Append(Value(key, "incomplete domain", "staff@example", code: code)).Select(item =>
             silent && item.Status == 422 ? item with { Status = 204, Code = "" } : item);
 
-    private static IEnumerable<JsonCase> OtpField() =>
-        [.. Text("otp", 6, "AB1234", code: Otp), Value("otp", "five digits", "81234", code: Otp),
-            Value("otp", "unicode digits", "１２３４５６", code: Otp)];
+    private static IEnumerable<JsonCase> OtpField(string field) =>
+        [.. Text(field, 6, "AB1234", code: Otp), Value(field, "five digits", "81234", code: Otp),
+            Value(field, "unicode digits", "１２３４５６", code: Otp)];
+
+    private static IEnumerable<JsonCase> MailCodeField(string field) =>
+        [.. Text(field, 8, "A7K2M9P0", code: Otp), Value(field, "seven characters", "A7K2M9P", code: Otp),
+            Value(field, "unicode digits", "A7K2M9P２", code: Otp), Value(field, "very long", new string('A', 65), code: Otp)];
 
     private static IEnumerable<JsonCase> PasswordFields(string user = "contractstaff")
     {
@@ -92,7 +102,16 @@ internal static class JsonCases
         .. Number("value.failedLoginWindowMinutes", 15, 60),
         .. Number("value.lockoutMinutes", 15, 60),
         .. Number("value.sessionIdleMinutes", 1, 30),
-        .. Number("value.sessionMaxHours", 1, 12)
+        .. Number("value.sessionMaxHours", 1, 12),
+        .. AddedSetting("value.ipFailedLoginLimit", 30, 500),
+        .. AddedSetting("value.ipFailedLoginLimitWithoutTurnstile", 10, 100),
+        .. AddedSetting("value.ipBlockMinutes", 5, 60),
+        .. AddedSetting("value.lockedAccountsAlertCount", 3, 50),
+        .. AddedSetting("value.lockedAccountsAlertWindowMinutes", 5, 60),
+        .. AddedSetting("value.resetCodesAlertCount", 5, 50),
+        .. AddedSetting("value.alertGroupingMinutes", 15, 240),
+        new("value.skipTurnstile", "null", null, 200, ""),
+        Value("value.skipTurnstile", "wrong type", "invalid", 400, Binding)
     ];
 
     private static IEnumerable<JsonCase> Text(string field, int max, string? malformed,
@@ -108,7 +127,7 @@ internal static class JsonCases
         var over = field switch
         {
             "email" => new string('a', 64) + "@" + new string('b', 63) + "." + new string('c', 63) + "." + new string('d', 62),
-            "otp" => "8273641",
+            "otp" or "code" when max == 6 => "8273641",
             _ => new string(repeated, max + 1)
         };
         yield return Value(field, "over length", over, code: code);
@@ -122,6 +141,11 @@ internal static class JsonCases
         yield return Value(field, "below minimum", min - 1);
         if (max is { } maximum) yield return Value(field, "above maximum", maximum + 1);
     }
+
+    // Clients from before these settings existed leave them out, which must keep working.
+    private static IEnumerable<JsonCase> AddedSetting(string field, int min, int max) =>
+        Number(field, min, max).Where(item => item.Label is not ("missing" or "null"))
+            .Append(new(field, "missing", null, 200, "", Omit: true)).Append(new(field, "null", null, 200, ""));
 
     private static IEnumerable<JsonCase> Identifier(string field) =>
     [

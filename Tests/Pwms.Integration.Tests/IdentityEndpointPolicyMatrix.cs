@@ -9,6 +9,14 @@ internal static class IdentityEndpointPolicyMatrix
         GET auth/antiforgery Anonymous
         GET auth/password-policy Anonymous
         POST auth/login Anonymous
+        POST auth/login/verify Anonymous
+        POST auth/login/resend-code Anonymous
+        POST auth/login/authenticator Anonymous
+        POST auth/login/authenticator/confirm Anonymous
+        GET auth/two-step SignedIn
+        DELETE auth/two-step/devices/{id} SignedIn
+        DELETE auth/two-step/devices SignedIn
+        POST auth/two-step/recovery-codes SignedIn
         POST auth/refresh Anonymous
         POST auth/logout Anonymous
         POST auth/forgot-password Anonymous
@@ -34,6 +42,7 @@ internal static class IdentityEndpointPolicyMatrix
         POST users/{id}/deactivate USER_MANAGE
         POST users/{id}/activate USER_MANAGE
         POST users/{id}/unlock USER_MANAGE
+        POST users/{id}/reset-two-step USER_MANAGE
         POST users/{id}/revoke-sessions USER_MANAGE
         POST users/{id}/resend-invitation USER_MANAGE
         GET users/{id}/avatar SignedIn

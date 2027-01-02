@@ -12,7 +12,7 @@ internal static class SessionCookies
     public const string Scheme = "PwmsSession";
     public const string AccessName = "__Host-pwms";
     public const string RefreshName = "__Secure-pwms-refresh";
-    private const string AuthPath = "/api/v1/auth";
+    internal const string AuthPath = "/api/v1/auth";
 
     public static async Task Write(HttpContext context, SessionGrant grant)
     {

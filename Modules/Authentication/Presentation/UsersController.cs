@@ -3,6 +3,7 @@ using Authentication.Application;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Authentication.Application.Features.ResetTwoStep;
 using Authentication.Application.Features.ListDepartments;
 using Authentication.Application.Features.ListUsers;
 using Authentication.Application.Features.SummarizeUsers;
@@ -85,6 +86,12 @@ public sealed class UsersController : IdentityController
     [Authorize(Policy = Access.UserManage)]
     [ProducesResponseType<UserView>(200)]
     public Task<UserView> Unlock(Guid id, ReasonedChange request, [FromServices] IUnlockUser handler, CancellationToken ct) =>
+        handler.Execute(id, request, Actor, ct);
+
+    [HttpPost("{id}/reset-two-step")]
+    [Authorize(Policy = Access.UserManage)]
+    [ProducesResponseType<UserView>(200)]
+    public Task<UserView> ResetTwoStep(Guid id, ReasonedChange request, [FromServices] IResetTwoStep handler, CancellationToken ct) =>
         handler.Execute(id, request, Actor, ct);
 
     [HttpPost("{id}/revoke-sessions")]

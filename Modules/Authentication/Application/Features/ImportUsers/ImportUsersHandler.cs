@@ -5,7 +5,7 @@ namespace Authentication.Application.Features.ImportUsers;
 
 internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit, IIdentityAccounts identity,
     IUserDirectory directory, IUserMemberships memberships, IAccountInvitations invitations, IAdminGuard guard,
-    IIdentityAudit audit, IImportWorkbook workbook, TimeProvider clock) : IImportUsers
+    IIdentityAudit audit, IImportWorkbook workbook, AdministratorChanges administrators, TimeProvider clock) : IImportUsers
 {
     public async Task<UserImportResponse> Execute(Stream file, string fileName, long length, bool dryRun,
         OperationContext actor, CancellationToken ct)
@@ -25,6 +25,7 @@ internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit,
 
             var batch = new UserImport(Guid.CreateVersion7(), actor.UserId!.Value, preview.Length, clock.GetUtcNow());
             data.Add(batch);
+            var administratorsBefore = await administrators.Snapshot(token);
             var users = new List<User>(accounts.Length);
             foreach (var entry in accounts)
             {
@@ -41,6 +42,7 @@ internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit,
                 (user, row) => (user.Id, user.EmployeeCode, row.Roles)), token);
 
             await audit.Write(actor, "USERS_IMPORTED", "USER_IMPORT", batch.Id, token, after: new { batch.Total });
+            await administrators.Report(administratorsBefore, actor, token);
             return new UserImportResponse(batch.Id, batch.Total, preview);
         }, ct);
     }
@@ -62,7 +64,7 @@ internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit,
             errors.Add(new ImportIssue(row.Number, "roles", IdentityCodes.InvalidRole, "Cần chọn ít nhất một vai trò"));
 
         return new NormalizedRow(row, identity.NormalizeName(row.Candidate.EmployeeCode),
-            identity.NormalizeEmail(row.Candidate.Email), [.. assigned]);
+            identity.NormalizeEmail(row.Candidate.Email), RequestRules.StoredPhone(row.Candidate.PhoneNumber) ?? string.Empty, [.. assigned]);
     }
 
     private async Task CheckDuplicates(NormalizedRow[] rows, List<ImportIssue> errors, CancellationToken ct)
@@ -72,6 +74,8 @@ internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit,
         var existing = await data.FindExisting(codes, emails, ct);
         MarkDuplicates(rows, errors, "employeeCode", x => x.EmployeeCode, existing.Select(u => u.EmployeeCode));
         MarkDuplicates(rows, errors, "email", x => x.Email, existing.Select(u => u.Email));
+        var phones = rows.Select(x => x.Phone).Where(phone => phone.Length > 0).ToArray();
+        MarkDuplicates(rows, errors, "phoneNumber", x => x.Phone, await directory.TakenPhones(phones, null, ct));
     }
 
     private static void MarkDuplicates(NormalizedRow[] rows, List<ImportIssue> errors, string column,
@@ -83,5 +87,5 @@ internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit,
                 "Giá trị đã tồn tại trong hệ thống hoặc trùng trong tệp")));
     }
 
-    private sealed record NormalizedRow(SheetRow Row, string EmployeeCode, string Email, Guid[] Roles);
+    private sealed record NormalizedRow(SheetRow Row, string EmployeeCode, string Email, string Phone, Guid[] Roles);
 }

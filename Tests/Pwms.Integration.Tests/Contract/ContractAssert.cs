@@ -11,6 +11,7 @@ internal static class ContractAssert
     public const string Password = "Example-Password320";
     public const string NewPassword = "ReplacementPass703";
     public const string Otp = "731268";
+    public const string MailCode = "A7K2-M9PQ";
     public static readonly string InvalidToken = new('e', 64);
 
     public static async Task<JsonElement> Problem(HttpResponseMessage response, int status, string code,
@@ -86,5 +87,5 @@ internal static class ContractAssert
     public static void RetryAfter(HttpResponseMessage response) =>
         Assert.True(response.Headers.RetryAfter?.Delta > TimeSpan.Zero, "Expected a positive Retry-After delta.");
 
-    public static string ExtractOtp(string message) => Assert.Single(Regex.Matches(message, @"\b[0-9]{6}\b")).Value;
+    public static string ExtractOtp(string message) => TestBrowser.MailedCode(message);
 }

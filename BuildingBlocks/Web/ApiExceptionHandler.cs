@@ -41,10 +41,10 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problems, ILogger
             }
         }
 
-        if (problem.Status == 429 && !context.Response.Headers.ContainsKey("Retry-After"))
+        var retryAfter = (exception as AppException)?.RetryAfterSeconds ?? (problem.Status == 429 ? 60 : null);
+        if (retryAfter is not null && !context.Response.Headers.ContainsKey("Retry-After"))
         {
-            var retryAfter = (exception as AppException)?.RetryAfterSeconds ?? 60;
-            context.Response.Headers.RetryAfter = retryAfter.ToString(CultureInfo.InvariantCulture);
+            context.Response.Headers.RetryAfter = retryAfter.Value.ToString(CultureInfo.InvariantCulture);
         }
 
         context.Response.StatusCode = problem.Status!.Value;

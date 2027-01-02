@@ -13,8 +13,8 @@ public sealed class BodyBoundaryContract(PostgresFixture postgres) : IClassFixtu
     private const string StoredPhone = "+84905123456";
 
     public static IEnumerable<object[]> BoundaryRoutes => ContractRoutes.All
-        .Where(route => route.Body == BodyKind.Json && route.Path is not
-            ("/auth/forgot-password/verify-otp" or "/auth/email-verification/confirm" or "/users/{id}/roles" or "/roles/{id}/permissions"))
+        .Where(route => route.Body == BodyKind.Json && !route.Path.StartsWith("/auth/login/") && route.Path is not
+            ("/auth/forgot-password/verify-otp" or "/auth/email-verification/confirm" or "/auth/two-step/recovery-codes" or "/users/{id}/roles" or "/users/{id}/reset-two-step" or "/roles/{id}/permissions"))
         .Select(route => new object[] { route.Method, route.Path });
 
     [Theory, MemberData(nameof(BoundaryRoutes))]

@@ -9,7 +9,7 @@ public sealed class RateLimitContract(PostgresFixture postgres) : IClassFixture<
         using var client = env.Browser();
         for (var index = 0; index < 10; index++)
         {
-            using var failed = await client.Login("missing");
+            using var failed = await client.Login("missing" + index);
             await ContractAssert.Problem(failed, 401, "INVALID_CREDENTIALS", []);
         }
         using var limited = await client.Login("missing");
@@ -30,7 +30,7 @@ public sealed class RateLimitContract(PostgresFixture postgres) : IClassFixture<
         var route = ContractRoutes.Find("POST", path);
         await env.Identity.SeedUser("otpbudget", "WAREHOUSE_STAFF", confirmed: false);
         using var browser = route.NeedsAccount ? await env.Login("otpbudget") : env.Browser();
-        const string otp = "12345";
+        var otp = route.NeedsAccount ? "12345" : ContractAssert.MailCode;
         const string ip = "192.0.2.17";
         using var limitedClient = route.NeedsAccount ? await env.Login("otpbudget", ip) : env.Browser(ip);
         var body = env.Json(route);

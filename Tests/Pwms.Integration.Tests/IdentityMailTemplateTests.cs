@@ -1,3 +1,4 @@
+using Authentication.Application;
 using Authentication.Infrastructure;
 using BuildingBlocks;
 using MimeKit;
@@ -27,7 +28,8 @@ public sealed class IdentityMailTemplateTests
         string[] pages =
         [
             IdentityMailTemplates.VerifyEmail("Tiêu đề", "Quân", "048291", 7),
-            IdentityMailTemplates.ResetPassword("Tiêu đề", "Quân", "048291", 7)
+            IdentityMailTemplates.ResetPassword("Tiêu đề", "Quân", "048291", 7),
+            IdentityMailTemplates.LoginCode("Tiêu đề", "Quân", "048291", 7)
         ];
 
         Assert.All(pages, html =>
@@ -47,6 +49,16 @@ public sealed class IdentityMailTemplateTests
         Assert.Contains(">Minh<", html);
         Assert.Contains("báo ngay cho người quản lý của bạn hoặc gửi thư tới", html);
         Assert.DoesNotContain("href=", html);
+        AssertComplete(html);
+    }
+
+    [Fact]
+    public void Security_notice_encodes_the_details_and_keeps_their_lines()
+    {
+        var html = IdentityMailTemplates.Notice(new MailNotice("a@example.test", "Quân", "Tiêu đề", "Mở đầu", "Dòng một\n<script>x</script>", "Lời khuyên"));
+
+        Assert.Contains("<br>&lt;script&gt;x", html);
+        Assert.DoesNotContain("<script>", html);
         AssertComplete(html);
     }
 

@@ -13,12 +13,12 @@ public sealed class IdentityRulesUnitTests
     private static readonly SecurityPolicy Policy = new(10, 3, 5, 15, 15, 30, 12);
 
     [Theory]
-    [InlineData("abc1234567", "work", true)]
-    [InlineData("abc123456", "work", false)]
+    [InlineData("kiwi123456", "work", true)]
+    [InlineData("kiwi12345", "work", false)]
     [InlineData("allletters", "work", false)]
     [InlineData("1234567890", "work", false)]
     [InlineData("My-Work2947", "work", false)]
-    [InlineData("  Pass1234  ", "work", true)]
+    [InlineData("  Kiwi1234  ", "work", true)]
     [InlineData("anh1234567", "anh", true)]
     public void Password_policy_checks_composition_and_the_mailbox_name(string password, string mailbox, bool expected) =>
         Assert.Equal(expected, Policy.AcceptsPassword(password, mailbox + "@example.test"));

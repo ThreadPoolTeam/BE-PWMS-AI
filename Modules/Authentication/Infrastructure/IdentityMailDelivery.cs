@@ -10,7 +10,7 @@ using Pwms.Persistence.Outbox;
 namespace Authentication.Infrastructure;
 
 internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries queries, IUnitOfWork unit,
-    OtpCodes codes, Passwords passwords, IdentityAudit audit, InfraDbContext infra, IIdentityMailSender mail, TimeProvider clock)
+    OtpCodes codes, TwoStepStore twoStep, Passwords passwords, IdentityAudit audit, InfraDbContext infra, IIdentityMailSender mail, TimeProvider clock)
 {
     public Task<IdentityMail?> Prepare(OutboxMessage job, CancellationToken ct) =>
         unit.ExecuteAsync(async token =>
@@ -39,6 +39,8 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
             }
 
             if (job.EventType == EmailChangeNotice.EventType) return await PrepareEmailChanged(job, token);
+            if (job.EventType == SecurityNotices.EventType) return PrepareNotice(job);
+            if (job.EventType == TwoStepStore.CodeRequested) return await PrepareLoginCode(job, now, token);
 
             var userRequest = Read<UserMailRequest>(job.Payload);
             var user = await queries.LockUser(userRequest.UserId, token);
@@ -84,10 +86,16 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
             return false;
 
         // This mail goes to the previous address, which no longer matches the account.
-        if (job.EventType == EmailChangeNotice.EventType) return true;
+        if (job.EventType is EmailChangeNotice.EventType or SecurityNotices.EventType) return true;
 
         if (!await db.Users.AnyAsync(u => u.Id == message.UserId && u.IsActive && u.Email == message.Email, ct))
             return false;
+
+        if (job.EventType == TwoStepStore.CodeRequested)
+        {
+            var challengeId = Read<LoginCodeMessage>(job.Payload).ChallengeId;
+            return await db.LoginChallenges.AnyAsync(c => c.Id == challengeId && c.FinishedAt == null && c.ExpiresAt > now, ct);
+        }
 
         return job.EventType == Invitations.EventType
             ? await db.Invitations.AnyAsync(i => i.UserId == message.UserId && i.DeliveryId == job.EventId &&
@@ -107,6 +115,8 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
                 payload = JsonSerializer.Serialize(new { resetRequest.EmailKey, resetRequest.Ip, resetRequest.TraceId },
                     JsonSerializerOptions.Web);
             }
+
+            if (job.EventType == SecurityNotices.EventType && state != OutboxState.Pending) payload = "{}";
 
             var delay = TimeSpan.FromMinutes(Math.Max(1, job.Attempts));
             var updated = await infra.Outbox.Where(m => m.EventId == job.EventId && m.Destination == job.Destination &&
@@ -150,12 +160,48 @@ internal sealed class IdentityMailDelivery(IdentityDbContext db, IdentityQueries
             """, IdentityMailTemplates.EmailChanged(subject, fullName), change.UserId);
     }
 
+    private static IdentityMail PrepareNotice(OutboxMessage job)
+    {
+        var notice = Read<MailNotice>(job.Payload);
+        return new IdentityMail(notice.Email, notice.Subject, $"""
+            Xin chào {notice.FullName},
+            {notice.Intro}
+
+            {notice.Details}
+
+            {notice.Advice}
+            Trân trọng,
+            Đội ngũ 2TY
+            """, IdentityMailTemplates.Notice(notice));
+    }
+
+    private async Task<IdentityMail?> PrepareLoginCode(OutboxMessage job, DateTimeOffset now, CancellationToken ct)
+    {
+        var request = Read<LoginCodeMessage>(job.Payload);
+        var user = await queries.LockUser(request.UserId, ct);
+        var challenge = await db.LoginChallenges.AsNoTracking().SingleOrDefaultAsync(c => c.Id == request.ChallengeId, ct);
+        if (user is not { IsActive: true } || challenge is null || twoStep.ReadCode(challenge, now) is not { } code) return null;
+
+        var shown = MailCode.Show(code);
+        var minutes = Math.Max(1, (int)(challenge.CodeExpiresAt!.Value - now).TotalMinutes);
+        const string subject = "Mã đăng nhập 2TY";
+        return new IdentityMail(user.Email!, subject, $"""
+            Xin chào {user.FullName},
+            Mã đăng nhập của bạn: {shown}
+            Mã có hiệu lực {minutes} phút. Vui lòng không chia sẻ mã này với bất kỳ ai.
+            Nếu không phải bạn đang đăng nhập, có người đã biết mật khẩu của bạn. Hãy đổi mật khẩu ngay.
+            Trân trọng,
+            Đội ngũ 2TY
+            """, IdentityMailTemplates.LoginCode(subject, user.FullName, shown, minutes), user.Id);
+    }
+
     private async Task<IdentityMail?> PrepareOtp(User user, string purpose, Guid deliveryId, DateTimeOffset now, CancellationToken ct)
     {
         var issued = await codes.Issue(user, purpose, deliveryId, now, ct);
-        if (issued is not var (otp, expiresAt)) return null;
+        if (issued is not var (code, expiresAt)) return null;
         var minutes = Math.Max(1, (int)(expiresAt - now).TotalMinutes);
         var reset = purpose == EmailOtp.ResetPassword;
+        var otp = reset ? MailCode.Show(code) : code;
         var subject = reset ? "Mã đặt lại mật khẩu 2TY" : "Mã xác thực email 2TY";
         var html = reset ? IdentityMailTemplates.ResetPassword(subject, user.FullName, otp, minutes)
             : IdentityMailTemplates.VerifyEmail(subject, user.FullName, otp, minutes);
