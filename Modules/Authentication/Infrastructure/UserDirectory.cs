@@ -121,9 +121,23 @@ internal sealed class UserDirectory(IdentityDbContext db, IdentityQueries querie
             errors["email"] = ["Địa chỉ email đã tồn tại"];
         if (matching.Any(u => u.NormalizedEmployeeCode == user.NormalizedEmployeeCode))
             errors["employeeCode"] = ["Mã nhân viên đã tồn tại"];
+        // Accounts that shared a number before this rule can still change everything else.
+        var entry = db.Entry(user);
+        var phoneChanged = entry.State == EntityState.Added || entry.Property(u => u.PhoneNumber).OriginalValue != user.PhoneNumber;
+        if (phoneChanged && user.PhoneNumber is { } phone && (await TakenPhones([phone], user.Id, ct)).Length > 0)
+            errors["phoneNumber"] = ["Số điện thoại đã được dùng cho tài khoản khác"];
         if (errors.Count > 0)
             throw new BuildingBlocks.Exceptions.AppException(409, ApiCodes.Duplicate, "Thông tin định danh đã tồn tại", errors);
     }
 
-
+    public async Task<string[]> TakenPhones(string[] phones, Guid? owner, CancellationToken ct)
+    {
+        // Sorted, so two transactions that need the same numbers never wait for each other.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            SELECT pg_advisory_xact_lock(hashtextextended(phone, 71049005))
+            FROM (SELECT DISTINCT phone FROM unnest({phones}) AS phone ORDER BY phone) AS sorted
+            """, ct);
+        return await db.Users.AsNoTracking().Where(u => u.Id != owner && phones.Contains(u.PhoneNumber!))
+            .Select(u => u.PhoneNumber!).Distinct().ToArrayAsync(ct);
+    }
 }

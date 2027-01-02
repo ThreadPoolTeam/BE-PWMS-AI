@@ -81,7 +81,7 @@ Tạo, sửa, nhập Excel tài khoản và tạo quản trị viên đầu tiê
 | `department` | Bắt buộc, tối đa 100 ký tự. Chữ cái, số, khoảng trắng và `& - / . , ( )`, ít nhất 1 chữ cái | Bỏ khoảng trắng thừa, dạng NFC |
 | `employeeCode` | Bắt buộc, tối đa 32 ký tự. Chữ không dấu, số và `. _ -`, mở đầu và kết thúc bằng chữ hoặc số. Mã vai trò dùng cùng quy tắc, tối đa 64 ký tự | Bỏ khoảng trắng đầu cuối |
 | `email` | Bắt buộc, tối đa 254 ký tự | Bỏ khoảng trắng đầu cuối |
-| `phoneNumber` | Không bắt buộc. Số di động hoặc cố định có thật theo dữ liệu libphonenumber. Không có mã nước thì hiểu là số Việt Nam. Chỉ nhận số, khoảng trắng, `- ( )` và `+` ở đầu, tối đa 32 ký tự | Dạng quốc tế E.164, ví dụ `+84905123456`. API trả về dạng này |
+| `phoneNumber` | Không bắt buộc. Số di động hoặc cố định có thật theo dữ liệu libphonenumber. Không có mã nước thì hiểu là số Việt Nam. Chỉ nhận số, khoảng trắng, `- ( )` và `+` ở đầu, tối đa 32 ký tự. Không trùng số của tài khoản khác, kể cả tài khoản đã ngưng | Dạng quốc tế E.164, ví dụ `+84905123456`. API trả về dạng này |
 
 Thay đổi tài khoản hoặc vai trò bị từ chối với `409 LAST_ADMIN` nếu sau đó không còn người nào đang hoạt động, đã kích hoạt, đã xác nhận email và giữ vai trò `SYSTEM_ADMIN` đang bật. Vai trò tự tạo có đủ quyền không được tính.
 

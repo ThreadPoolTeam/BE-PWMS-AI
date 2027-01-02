@@ -64,7 +64,7 @@ internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit,
             errors.Add(new ImportIssue(row.Number, "roles", IdentityCodes.InvalidRole, "Cần chọn ít nhất một vai trò"));
 
         return new NormalizedRow(row, identity.NormalizeName(row.Candidate.EmployeeCode),
-            identity.NormalizeEmail(row.Candidate.Email), [.. assigned]);
+            identity.NormalizeEmail(row.Candidate.Email), RequestRules.StoredPhone(row.Candidate.PhoneNumber) ?? string.Empty, [.. assigned]);
     }
 
     private async Task CheckDuplicates(NormalizedRow[] rows, List<ImportIssue> errors, CancellationToken ct)
@@ -74,6 +74,8 @@ internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit,
         var existing = await data.FindExisting(codes, emails, ct);
         MarkDuplicates(rows, errors, "employeeCode", x => x.EmployeeCode, existing.Select(u => u.EmployeeCode));
         MarkDuplicates(rows, errors, "email", x => x.Email, existing.Select(u => u.Email));
+        var phones = rows.Select(x => x.Phone).Where(phone => phone.Length > 0).ToArray();
+        MarkDuplicates(rows, errors, "phoneNumber", x => x.Phone, await directory.TakenPhones(phones, null, ct));
     }
 
     private static void MarkDuplicates(NormalizedRow[] rows, List<ImportIssue> errors, string column,
@@ -85,5 +87,5 @@ internal sealed class ImportUsersHandler(IUserImportData data, IUnitOfWork unit,
                 "Giá trị đã tồn tại trong hệ thống hoặc trùng trong tệp")));
     }
 
-    private sealed record NormalizedRow(SheetRow Row, string EmployeeCode, string Email, Guid[] Roles);
+    private sealed record NormalizedRow(SheetRow Row, string EmployeeCode, string Email, string Phone, Guid[] Roles);
 }

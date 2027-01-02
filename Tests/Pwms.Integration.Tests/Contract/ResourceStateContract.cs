@@ -47,6 +47,7 @@ public sealed class ResourceStateContract(PostgresFixture postgres) : IClassFixt
         var id = created.GetProperty("id").GetGuid();
         body["employeeCode"] = "ACTIVE01";
         body["email"] = "activecontrol@example.test";
+        body["phoneNumber"] = "0900000009";
         body["isActive"] = true;
         using var control = await env.Send(admin, route, body: body);
         await ContractAssert.Success(control, 201);

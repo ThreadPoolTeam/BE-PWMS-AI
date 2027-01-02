@@ -15,6 +15,7 @@ internal sealed class UpdateProfileHandler(IIdentityAccounts accounts, IUserDire
             var changed = user.PhoneNumber != phoneNumber;
             var before = new { hasPhone = user.PhoneNumber is not null };
             user.PhoneNumber = phoneNumber;
+            await directory.CheckDuplicateIdentifiers(user, token);
             user.Touch(now);
             await accounts.Save(token);
             await audit.Write(actor, "PROFILE_UPDATED", "USER", user.Id, token,

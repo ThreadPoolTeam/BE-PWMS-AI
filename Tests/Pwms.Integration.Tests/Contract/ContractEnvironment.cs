@@ -167,7 +167,7 @@ internal sealed partial class ContractEnvironment : IAsyncDisposable
         for (var index = 0; index < rows; index++)
         {
             var values = new[] { $"{index:D4}", "Nguyễn Văn An", $"imported{index}@example.test",
-                "0900010000", "Kho", invalid ? "UNKNOWN_ROLE" : "WAREHOUSE_STAFF;WAREHOUSE_STAFF" };
+                $"09000{10000 + index}", "Kho", invalid ? "UNKNOWN_ROLE" : "WAREHOUSE_STAFF;WAREHOUSE_STAFF" };
             for (var column = 0; column < values.Length; column++) sheet.Cell(index + 2, column + 1).Value = values[column];
         }
         if (blankTail) sheet.Cell(rows + 2, 1).Value = "  ";
